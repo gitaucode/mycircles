@@ -127,22 +127,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F4F6',
     alignItems: 'center', justifyContent: 'center',
   },
-  illustration: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: Colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#ECEAF5',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 1,
-  },headerTitle: { fontSize: 16, fontWeight: '700', color: '#111827' },
+  headerTitle: { fontSize: 16, fontWeight: '700', color: '#111827' },
 
   body: {
     flex: 1,
@@ -206,4 +191,5 @@ const styles = StyleSheet.create({
   joinBtnDisabled: { opacity: 0.45 },
   joinBtnText: { color: Colors.white, fontSize: 16, fontWeight: '700' },
 });
+
 

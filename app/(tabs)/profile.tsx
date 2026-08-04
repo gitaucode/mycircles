@@ -600,10 +600,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#FECACA',
   },
-  logoutText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#EF4444',
-  },
 });
+
+
 

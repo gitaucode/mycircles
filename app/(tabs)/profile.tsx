@@ -515,6 +515,11 @@ const styles = StyleSheet.create({
     color: '#9CA3AF',
     fontWeight: '400',
   },
+  logoutText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#EF4444',
+  },
   version: {
     textAlign: 'center',
     fontSize: 12,
@@ -596,5 +601,6 @@ const styles = StyleSheet.create({
     borderColor: '#FECACA',
   },
 });
+
 
 

@@ -12,7 +12,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../contexts/AuthContext';
 
-// ── Animated tab icon ─────────────────────────────────────────────────────────
 function TabIcon({
   name,
   color,
@@ -50,11 +49,10 @@ function TabIcon({
         useNativeDriver: true,
       }),
     ]).start();
-  }, [focused]);
+  }, [focused, pillOpacity, pillScale, scale]);
 
   return (
     <View style={styles.tabItem}>
-      {/* Active indicator pill behind icon */}
       <Animated.View
         style={[
           styles.activePill,
@@ -75,7 +73,6 @@ function TabIcon({
   );
 }
 
-// ── Custom tab button — removes Android grey ripple ───────────────────────────
 function TabButton(props: any) {
   return (
     <Pressable
@@ -115,11 +112,9 @@ export default function TabLayout() {
         tabBarShowLabel: false,
         tabBarActiveTintColor: '#111827',
         tabBarInactiveTintColor: '#9CA3AF',
-        safeAreaInsets: { bottom: 0 },
         tabBarButton: (props) => <TabButton {...props} />,
       }}
     >
-      {/* ── Visible tabs ────────────────────────────────── */}
       <Tabs.Screen
         name="circles"
         options={{
@@ -152,8 +147,6 @@ export default function TabLayout() {
           ),
         }}
       />
-
-      {/* ── Hidden tabs (routes still accessible) ──────── */}
       <Tabs.Screen name="create" options={{ href: null }} />
       <Tabs.Screen name="home" options={{ href: null }} />
     </Tabs>

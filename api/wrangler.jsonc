@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "my-circles-api",
-  "main": "src/index.ts",
+  "main": "src/profile-worker.ts",
   "compatibility_date": "2026-06-29",
   "d1_databases": [
     {
@@ -15,9 +15,5 @@
       "binding": "MEDIA",
       "bucket_name": "my-circles-media"
     }
-  ],
-  // Local-only dev vars. For production use: wrangler secret put JWT_SECRET
-  "vars": {
-    "JWT_SECRET": "dev-secret-change-me-in-production"
-  }
+  ]
 }

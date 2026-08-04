@@ -48,7 +48,7 @@ async function registerAndSyncPushToken() {
 }
 
 type UserUpdate = {
-  avatarId?: string | null;
+  avatarId?: string;
   photoUri?: string | null;
   name?: string;
   bio?: string;

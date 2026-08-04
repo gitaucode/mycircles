@@ -39,7 +39,7 @@ export type AuthUser = {
   email?: string | null;
   initials: string;
   gradientIndex: number;
-  avatarId?: string | null;
+  avatarId?: string;
   photoUri?: string | null;
   bio?: string | null;
 };
@@ -101,7 +101,7 @@ export function createCircle(input: {
   name: string;
   emoji?: string;
   vibe?: string;
-  type?: Circle['type'];
+  type?: Circle['type'] | string;
   privacy?: Circle['privacy'];
   memberIds?: string[];
 }): Promise<{ id: string; inviteToken: string }> {

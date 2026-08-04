@@ -1,84 +1,69 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-
-import { AuthUser, getMe, loginUser, registerUser, updateMe } from '../data/api';
-import { getAuthToken, removeAuthToken, setAuthToken } from '../data/authStorage';
-
 import { Platform } from 'react-native';
 
+import { AuthUser, getMe, loginUser, registerUser, syncPushToken, updateMe } from '../data/api';
+import { getAuthToken, removeAuthToken, setAuthToken } from '../data/authStorage';
+
 async function registerForPushNotificationsAsync(): Promise<string | null> {
-  let Notifications: any = null;
-  let Device: any = null;
-  let Constants: any = null;
-  
   try {
-    Notifications = require('expo-notifications');
-    Device = require('expo-device');
-    Constants = require('expo-constants').default;
-  } catch (e) {
-    console.warn('Push notifications not supported in this environment');
-    return null;
-  }
+    const Notifications = require('expo-notifications');
+    const Device = require('expo-device');
+    const Constants = require('expo-constants').default;
 
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'default',
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#FF231F7C',
-    });
-  }
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', {
+        name: 'Messages and plans',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#5B35F5',
+      });
+    }
 
-  if (!Device.isDevice) {
-    console.warn('Must use physical device for Push Notifications');
-    return null;
-  }
+    if (!Device.isDevice) return null;
 
-  const { status: existingStatus } = await Notifications.getPermissionsAsync();
-  let finalStatus = existingStatus;
-  if (existingStatus !== 'granted') {
-    const { status } = await Notifications.requestPermissionsAsync();
-    finalStatus = status;
-  }
-  if (finalStatus !== 'granted') {
-    console.warn('Failed to get push token for push notification!');
-    return null;
-  }
-  
-  const projectId =
-    Constants?.expoConfig?.extra?.eas?.projectId ?? Constants?.easConfig?.projectId;
-  
-  if (!projectId) {
-    console.warn('Project ID not found');
-    return null;
-  }
+    const current = await Notifications.getPermissionsAsync();
+    const permission = current.status === 'granted'
+      ? current
+      : await Notifications.requestPermissionsAsync();
+    if (permission.status !== 'granted') return null;
 
-  try {
-    const pushTokenString = (
-      await Notifications.getExpoPushTokenAsync({
-        projectId,
-      })
-    ).data;
-    return pushTokenString;
-  } catch (e: unknown) {
-    console.warn(e);
+    const projectId = Constants?.expoConfig?.extra?.eas?.projectId ?? Constants?.easConfig?.projectId;
+    if (!projectId) return null;
+
+    return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+  } catch (error) {
+    console.warn('[push] Registration unavailable:', error);
     return null;
   }
 }
+
+async function registerAndSyncPushToken() {
+  const token = await registerForPushNotificationsAsync();
+  if (!token) return;
+  try {
+    await syncPushToken(token);
+  } catch (error) {
+    console.warn('[push] Token sync failed:', error);
+  }
+}
+
+type UserUpdate = {
+  avatarId?: string | null;
+  photoUri?: string | null;
+  name?: string;
+  bio?: string;
+  username?: string;
+};
 
 type AuthContextValue = {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (input: { email: string; password: string }) => Promise<void>;
-  register: (input: {
-    name: string;
-    username: string;
-    email: string;
-    password: string;
-  }) => Promise<void>;
+  register: (input: { name: string; username: string; email: string; password: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
-  updateUser: (input: { avatarId?: string; photoUri?: string | null; name?: string; bio?: string; username?: string }) => Promise<void>;
+  updateUser: (input: UserUpdate) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -95,8 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      const serverUser = await getMe();
-      setUser(serverUser);
+      setUser(await getMe());
     } catch {
       await removeAuthToken();
       setUser(null);
@@ -111,58 +95,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const response = await loginUser(input);
     await setAuthToken(response.token);
     setUser(response.user);
-
-    const pushToken = await registerForPushNotificationsAsync();
-    if (pushToken) {
-      await updateMe({ pushToken });
-    }
+    void registerAndSyncPushToken();
   }, []);
 
-  const register = useCallback(async (input: {
-    name: string;
-    username: string;
-    email: string;
-    password: string;
-  }) => {
+  const register = useCallback(async (input: { name: string; username: string; email: string; password: string }) => {
     const response = await registerUser(input);
     await setAuthToken(response.token);
     setUser(response.user);
-
-    const pushToken = await registerForPushNotificationsAsync();
-    if (pushToken) {
-      await updateMe({ pushToken });
-    }
+    void registerAndSyncPushToken();
   }, []);
 
   const logout = useCallback(async () => {
+    try {
+      await syncPushToken(null);
+    } catch {
+      // A failed cleanup must never prevent local logout.
+    }
     await removeAuthToken();
     setUser(null);
   }, []);
 
-  const updateUser = useCallback(async (input: {
-    avatarId?: string;
-    photoUri?: string | null;
-    name?: string;
-    bio?: string;
-    username?: string;
-  }) => {
-    // 1. Capture previous state for rollback
-    let previousUser: AuthUser | null = null;
-    setUser((prev) => {
-      previousUser = prev;
-      return prev ? { ...prev, ...input } : prev;
-    });
+  const updateUser = useCallback(async (input: UserUpdate) => {
+    const previousUser = user;
+    setUser((current) => current ? { ...current, ...input } : current);
 
-    // 2. Try to sync with backend
     try {
-      const updated = await updateMe(input);
-      setUser(updated);
-    } catch {
-      // Revert if API fails
+      setUser(await updateMe(input));
+    } catch (error) {
       setUser(previousUser);
-      console.warn('[updateUser] API sync failed — reverting state.');
+      throw error;
     }
-  }, []);
+  }, [user]);
 
   const value = useMemo<AuthContextValue>(() => ({
     user,
@@ -180,8 +143,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export function useAuth() {
   const value = useContext(AuthContext);
-  if (!value) {
-    throw new Error('useAuth must be used inside AuthProvider');
-  }
+  if (!value) throw new Error('useAuth must be used inside AuthProvider');
   return value;
 }

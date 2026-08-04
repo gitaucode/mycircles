@@ -92,7 +92,7 @@ function VoiceBubble({
       const { sound: newSound } = await Audio.Sound.createAsync(
         { uri: `${API_URL}/media/${item.mediaId}` },
         { shouldPlay: true },
-        (status) => {
+        (status: any) => {
           if (status.isLoaded) {
             if (status.didJustFinish) {
               setPlaying(false);
@@ -660,3 +660,4 @@ const styles = StyleSheet.create({
   recordTimer: { fontSize: 15, fontWeight: '600', color: '#EF4444' },
   recordHint: { fontSize: 13, color: Colors.muted },
 });
+

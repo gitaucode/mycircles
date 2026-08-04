@@ -11,9 +11,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!API_URL) {
-    throw new ApiError('EXPO_PUBLIC_API_URL is not configured', 0);
-  }
+  if (!API_URL) throw new ApiError('EXPO_PUBLIC_API_URL is not configured', 0);
 
   const token = await getAuthToken();
   const response = await fetch(`${API_URL}${path}`, {
@@ -30,7 +28,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(errorBody?.message ?? `HTTP ${response.status}`, response.status);
   }
 
-  return response.json();
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
 }
 
 export type AuthUser = {
@@ -40,40 +39,48 @@ export type AuthUser = {
   email?: string | null;
   initials: string;
   gradientIndex: number;
-  avatarId?: string;
+  avatarId?: string | null;
   photoUri?: string | null;
   bio?: string | null;
 };
 
-export type AuthResponse = {
-  token: string;
-  user: AuthUser;
-};
+export type AuthResponse = { token: string; user: AuthUser };
 
-export function registerUser(input: {
-  name: string;
-  username: string;
-  email: string;
-  password: string;
-}): Promise<AuthResponse> {
-  return request<AuthResponse>('/auth/register', {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
+export function registerUser(input: { name: string; username: string; email: string; password: string }): Promise<AuthResponse> {
+  return request<AuthResponse>('/auth/register', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function loginUser(input: {
-  email: string;
-  password: string;
-}): Promise<AuthResponse> {
-  return request<AuthResponse>('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
+export function loginUser(input: { email: string; password: string }): Promise<AuthResponse> {
+  return request<AuthResponse>('/auth/login', { method: 'POST', body: JSON.stringify(input) });
 }
 
 export function getMe(): Promise<AuthUser> {
   return request<AuthUser>('/users/me');
+}
+
+export function updateMe(input: {
+  name?: string;
+  bio?: string;
+  username?: string;
+  avatarId?: string | null;
+  photoUri?: string | null;
+}): Promise<AuthUser> {
+  return request<AuthUser>('/users/me', { method: 'PATCH', body: JSON.stringify(input) });
+}
+
+export function checkUsername(username: string): Promise<{ available: boolean }> {
+  return request<{ available: boolean }>(`/users/check-username?username=${encodeURIComponent(username)}`);
+}
+
+export function searchUsers(q: string): Promise<AuthUser[]> {
+  return request<AuthUser[]>(`/users/search?q=${encodeURIComponent(q)}`);
+}
+
+export function syncPushToken(pushToken: string | null): Promise<{ success: boolean }> {
+  return request<{ success: boolean }>('/users/me/push-token', {
+    method: 'PATCH',
+    body: JSON.stringify({ pushToken }),
+  });
 }
 
 export function getCircles(): Promise<Circle[]> {
@@ -84,9 +91,7 @@ export function deleteCircle(circleId: string): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>(`/circles/${circleId}`, { method: 'DELETE' });
 }
 
-export type CircleDetails = Circle & {
-  members: AuthUser[];
-};
+export type CircleDetails = Circle & { members: AuthUser[] };
 
 export function getCircleDetails(circleId: string): Promise<CircleDetails> {
   return request<CircleDetails>(`/circles/${circleId}`);
@@ -100,48 +105,17 @@ export function createCircle(input: {
   privacy?: Circle['privacy'];
   memberIds?: string[];
 }): Promise<{ id: string; inviteToken: string }> {
-  return request<{ id: string; inviteToken: string }>('/circles', {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
+  return request<{ id: string; inviteToken: string }>('/circles', { method: 'POST', body: JSON.stringify(input) });
 }
 
-
-
-export function updateMe(input: {
-  name?: string;
-  bio?: string;
-  username?: string;
-  avatarId?: string;
-  photoUri?: string | null;
-}): Promise<AuthUser> {
-  return request<AuthUser>('/users/me', {
-    method: 'PATCH',
-    body: JSON.stringify(input),
-  });
-}
-
-export function checkUsername(username: string): Promise<{ available: boolean }> {
-  return request<{ available: boolean }>(`/users/check-username?username=${encodeURIComponent(username)}`);
-}
-
-export function searchUsers(q: string): Promise<AuthUser[]> {
-  return request<AuthUser[]>(`/users/search?q=${encodeURIComponent(q)}`);
-}
-
-export function addCircleMember(
-  circleId: string,
-  username: string,
-): Promise<{ ok: boolean }> {
+export function addCircleMember(circleId: string, username: string): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>(`/circles/${circleId}/members`, {
     method: 'POST',
     body: JSON.stringify({ username }),
   });
 }
 
-export function joinByInvite(
-  token: string,
-): Promise<{ circleId: string }> {
+export function joinByInvite(token: string): Promise<{ circleId: string }> {
   return request<{ circleId: string }>(`/invite/${token}`, { method: 'POST' });
 }
 
@@ -165,16 +139,10 @@ export function createPlan(
   circleId: string,
   input: { title: string; date: string; time?: string; location?: string; tag?: string },
 ): Promise<{ id: string }> {
-  return request<{ id: string }>(`/circles/${circleId}/plans`, {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
+  return request<{ id: string }>(`/circles/${circleId}/plans`, { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function rsvpPlan(
-  planId: string,
-  status: 'in' | 'out' | 'maybe',
-): Promise<{ ok: boolean; status: string }> {
+export function rsvpPlan(planId: string, status: 'in' | 'out' | 'maybe'): Promise<{ ok: boolean; status: string }> {
   return request<{ ok: boolean; status: string }>(`/plans/${planId}/rsvp`, {
     method: 'POST',
     body: JSON.stringify({ status }),
@@ -194,10 +162,10 @@ export function getPlanRsvps(planId: string): Promise<PlanRsvp[]> {
 }
 
 export async function uploadMedia(fileUri: string, mimeType: string, circleId?: string): Promise<{ id: string; key: string }> {
-  if (!API_URL) throw new ApiError('API_URL not configured', 0);
+  if (!API_URL) throw new ApiError('EXPO_PUBLIC_API_URL is not configured', 0);
   const token = await getAuthToken();
-  const fileResp = await fetch(fileUri);
-  const blob = await fileResp.blob();
+  const fileResponse = await fetch(fileUri);
+  const blob = await fileResponse.blob();
   const response = await fetch(`${API_URL}/media`, {
     method: 'POST',
     headers: {
@@ -207,13 +175,14 @@ export async function uploadMedia(fileUri: string, mimeType: string, circleId?: 
     },
     body: blob,
   });
-  if (!response.ok) throw new ApiError('Failed to upload media', response.status);
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => null);
+    throw new ApiError(errorBody?.message ?? 'Failed to upload media', response.status);
+  }
   return response.json();
 }
 
-export function syncPushToken(token: string): Promise<void> {
-  return request<void>('/users/me/push-token', {
-    method: 'PATCH',
-    body: JSON.stringify({ pushToken: token }),
-  });
+export function getMediaUrl(mediaId: string): string {
+  if (!API_URL) return '';
+  return `${API_URL}/media/${encodeURIComponent(mediaId)}`;
 }

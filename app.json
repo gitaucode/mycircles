@@ -75,7 +75,10 @@
       "typedRoutes": true
     },
     "extra": {
-      "router": {}
+      "router": {},
+      "eas": {
+        "projectId": "e61af5ef-3299-4ec4-bdf7-0224c19dc63a"
+      }
     },
     "owner": "gitaucode",
     "backgroundColor": "#0F0E12"

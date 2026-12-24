@@ -85,6 +85,7 @@ function Bubble({ m, own, me, onHold, onPhoto, onReact }: { m: Row; own: boolean
     content = (
       <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Photo from ${m.senderName}`} onLongPress={onHold} onPress={() => m.mediaUrl && onPhoto(m.mediaUrl)}>
         <Image source={{ uri: m.mediaUrl }} style={s.photo} />
+        {m.memoryCaption ? <T style={{ maxWidth: 236, paddingHorizontal: 6, paddingTop: 6 }}>{m.memoryCaption}</T> : null}
       </Pressable>
     );
   } else {

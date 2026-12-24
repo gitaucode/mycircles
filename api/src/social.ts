@@ -216,17 +216,18 @@ async function joinFree(request: Request, id: string, userId: string, env: Env, 
 const PAGE = 15;
 const STAMP = (column: string) => `substr(replace(${column}, ' ', 'T'), 1, 19)`; // the two date styles, made to sort together
 
-type FeedMessage = FaceRow & { id: string; circle_id: string; circle_name: string; type: string; text: string | null; media_id: string | null; created_at: string; sort: string };
+type FeedMessage = FaceRow & { id: string; circle_id: string; circle_name: string; type: string; text: string | null; media_id: string | null; memory_caption: string | null; post_id: string | null; created_at: string; sort: string };
 
 async function feed(userId: string, before: string, origin: string, env: Env) {
   const now = new Date().toISOString();
   const [{ results: posts }, { results: moments }] = await Promise.all([
     env.DB.prepare(
-      `SELECT * FROM (SELECT m.id, m.circle_id, c.name AS circle_name, m.type, m.text, m.media_id, m.created_at, m.sender_id AS user_id, ${FACE},
+      `SELECT * FROM (SELECT m.id, m.circle_id, c.name AS circle_name, m.type, m.text, m.media_id, m.memory_caption, m.post_id, m.created_at, m.sender_id AS user_id, ${FACE},
          ${STAMP('m.created_at')} || '|' || m.id AS sort
        FROM messages m JOIN circles c ON c.id = m.circle_id JOIN users u ON u.id = m.sender_id ${identity('m.sender_id', 'm.circle_id')}
        WHERE m.circle_id IN ${MINE} AND m.deleted_at IS NULL AND ${unblocked('m.sender_id')}
-         AND (m.type = 'memory' OR (m.type = 'text' AND ${HAS_LINK})))
+         AND (m.post_id IS NULL OR NOT EXISTS (SELECT 1 FROM messages e WHERE e.post_id = m.post_id AND e.sender_id = m.sender_id AND e.seq < m.seq AND e.deleted_at IS NULL AND e.circle_id IN ${MINE}))
+         AND (m.type = 'memory' OR (m.type = 'text' AND (m.post_id IS NOT NULL OR ${HAS_LINK}))))
        WHERE sort < ?2 ORDER BY sort DESC LIMIT ${PAGE + 1}`
     ).bind(userId, before).all<FeedMessage>(),
     env.DB.prepare(
@@ -253,11 +254,11 @@ async function feed(userId: string, before: string, origin: string, env: Env) {
       };
     }
     const raw = post!.type === 'text' ? linkIn(post!.text) : null;
-    if (post!.type === 'text' && !raw) return null; // looked like a link, was not one we play
+    if (post!.type === 'text' && !raw && !post!.post_id) return null; // looked like a link, was not one we play
     return {
-      kind: raw ? 'link' as const : 'photo' as const, id: post!.id, circleId: post!.circle_id, circleName: post!.circle_name, at: isoTime(post!.created_at),
+      kind: raw ? 'link' as const : post!.type === 'text' ? 'text' as const : 'photo' as const, id: post!.id, circleId: post!.circle_id, circleName: post!.circle_name, at: isoTime(post!.created_at),
       from: await person(post!, origin, env), photoUri: post!.media_id ? await mediaUrl(post!.media_id, origin, env) : undefined,
-      url: raw ?? undefined, link: raw ? links.get(raw) : undefined, text: raw ? post!.text!.replace(raw, '').replace(/\s{2,}/g, ' ').trim() || undefined : undefined,
+      url: raw ?? undefined, link: raw ? links.get(raw) : undefined, text: (raw ? post!.text!.replace(raw, '').replace(/\s{2,}/g, ' ').trim() : post!.text ?? post!.memory_caption) || undefined,
       reactions: reactions.get(post!.id) ?? [] as Reaction[],
     };
   }))).filter((item) => item !== null);

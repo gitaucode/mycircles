@@ -39,7 +39,7 @@ export default function ImFree() {
     setBusy(true);
     try {
       await addStory({ kind: 'free', circleIds: to, text, needed, date: start.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), time: start.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), ...momentTimes(start) });
-      router.replace('/(tabs)/home');
+      router.replace('/happening');
       toast.show('Your people can see you are free', 'success');
     } catch (e: any) { toast.show(e?.message ?? 'Not shared. Try again.', 'error'); }
     finally { setBusy(false); }

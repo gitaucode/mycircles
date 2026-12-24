@@ -75,7 +75,7 @@ export default function FeedCard({ item, me }: { item: FeedItem; me?: string }) 
           <T as="small" color={Ink.soft} numberOfLines={1}>{item.circleName}, {ago(item.at)}</T>
         </View>
       </Pressable>
-      {item.text ? <T style={{ paddingHorizontal: 6 }}>{item.text}</T> : null}
+      {item.text ? <T style={[{ paddingHorizontal: 6 }, item.kind === 'text' && item.text.length < 120 && s.loud]}>{item.text}</T> : null}
       {item.photoUri ? <Image source={{ uri: item.photoUri }} accessibilityLabel={`Photo from ${item.from.name}`} style={s.photo} resizeMode="cover" /> : null}
       {item.url ? <LinkCard url={item.url} known={item.link} wide /> : null}
       <Reactions id={item.id} start={item.reactions} me={me} circleId={item.circleId} />
@@ -86,6 +86,7 @@ export default function FeedCard({ item, me }: { item: FeedItem; me?: string }) 
 const s = StyleSheet.create({
   card: { borderRadius: 30, padding: 12, gap: 11 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 4, paddingTop: 2 },
+  loud: { fontFamily: Font.medium, fontSize: 23, lineHeight: 30, letterSpacing: -0.5, paddingVertical: 6 },
   photo: { width: '100%', aspectRatio: 0.9, borderRadius: 20, backgroundColor: Ink.wash },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: Ink.glass, borderWidth: 1, borderColor: 'transparent' },
   reply: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, paddingHorizontal: 10, alignSelf: 'flex-start' },

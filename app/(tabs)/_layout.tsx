@@ -9,7 +9,7 @@ import { useCircles } from '../../hooks/useCircles';
 import { Ink } from '../../constants/theme';
 
 const TABS = [
-  { name: 'home', label: 'Home', icon: 'home' }, { name: 'circles', label: 'Chats', icon: 'chatbubble' },
+  { name: 'home', label: 'Feed', icon: 'albums' }, { name: 'circles', label: 'Chats', icon: 'chatbubble' },
   { name: 'music', label: 'Music', icon: 'musical-notes' }, { name: 'profile', label: 'You', icon: 'person' },
 ] as const;
 
@@ -23,6 +23,7 @@ function TabBar({ state, navigation }: any) {
     { label: 'Start a circle', icon: 'people-outline', onPress: () => router.push('/modal/create-circle') },
     { label: 'Join with an invite', icon: 'link-outline', onPress: () => router.push('/modal/join-circle') },
   ] : [
+    { label: 'Post to the feed', icon: 'create-outline', onPress: () => router.push('/modal/new-post') },
     { label: 'Add to a story', icon: 'aperture-outline', onPress: () => router.push('/modal/new-story') },
     { label: "Say you're free", icon: 'hand-left-outline', onPress: () => router.push('/modal/free') },
     { label: 'Start a plan', icon: 'calendar-outline', onPress: () => router.push('/modal/new-plan') },

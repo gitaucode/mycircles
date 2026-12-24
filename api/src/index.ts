@@ -772,11 +772,12 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
   if (!isMember) return unauthorized();
 
   const body = await request.json() as {
-    type?: string; text?: string; voiceDuration?: string; memoryCaption?: string; mediaId?: string; replyTo?: string; storyId?: string;
+    type?: string; text?: string; voiceDuration?: string; memoryCaption?: string; mediaId?: string; replyTo?: string; storyId?: string; postId?: string;
   };
   if (!body.type) return badRequest('Message type is required');
   if (!['text', 'voice', 'memory'].includes(body.type)) return badRequest('Unknown message type');
   if (body.type === 'text' && !body.text?.trim()) return badRequest('Text is required');
+  if ((body.memoryCaption?.length ?? 0) > 500) return badRequest('Keep the caption under 500 characters');
   if ((body.text?.length ?? 0) > 4000) return badRequest('That message is too long');
   if (body.replyTo && !await env.DB.prepare('SELECT 1 FROM messages WHERE id = ? AND circle_id = ?').bind(body.replyTo, circleId).first())
     return badRequest('That message is not in this circle');
@@ -792,8 +793,8 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
 
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    `INSERT INTO messages (id, circle_id, sender_id, type, text, voice_duration, memory_caption, media_id, reply_to, story_by, story_text, seq)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(seq), 0) + 1 FROM messages`
+    `INSERT INTO messages (id, circle_id, sender_id, type, text, voice_duration, memory_caption, media_id, reply_to, story_by, story_text, post_id, seq)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(seq), 0) + 1 FROM messages`
   ).bind(
     id, circleId, userId, body.type,
     body.text?.trim() ?? null,
@@ -803,6 +804,7 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
     body.replyTo ?? null,
     story?.user_id ?? null,
     story?.text?.slice(0, 140) ?? null,
+    typeof body.postId === 'string' && /^[\w-]{8,64}$/.test(body.postId) ? body.postId : null,
   ).run();
 
   const row = await env.DB.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).bind(id).first<MessageRow>();

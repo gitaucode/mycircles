@@ -4,15 +4,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Backdrop, Button, Cover, glass, IconButton, T } from '../../components/ui';
-import ActiveMoments from '../../components/ActiveMoments';
 import FeedCard from '../../components/FeedCard';
-import FreeCard from '../../components/FreeCard';
-import PendingInvites from '../../components/PendingInvites';
 import { Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
-import { FeedItem, getFeed, getHome, Home, OpenPlan, Ring, rsvpPlan } from '../../data/api';
+import { ActiveMoment, FeedItem, getActiveMoments, getFeed, getHome, getInvites, Home, Ring } from '../../data/api';
 import { useCircles } from '../../hooks/useCircles';
-import { useToast } from '../../providers/ToastProvider';
 
 // Stories belong to a circle, so the ring goes round the circle and not one person.
 function Stories({ rings }: { rings: Ring[] }) {
@@ -37,43 +33,39 @@ function Stories({ rings }: { rings: Ring[] }) {
   );
 }
 
-function PlanAsk({ plan, onChange }: { plan: OpenPlan; onChange: () => Promise<unknown> }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState('');
-  async function answer(status: 'in' | 'out') {
-    setBusy(status);
-    try {
-      await rsvpPlan(plan.id, status);
-      if (status === 'in') router.push({ pathname: '/circle/[id]/detail', params: { id: plan.circleId, song: plan.id } });
-      await onChange();
-    } catch (e: any) { toast.show(e?.message ?? 'Answer not saved. Try again.', 'error'); }
-    finally { setBusy(''); }
-  }
+// The one line about things that want an answer. Everything behind it lives on its own page.
+function Happening({ home, cameras, invites }: { home: Home; cameras: ActiveMoment[]; invites: number }) {
+  const open = cameras.filter((c) => c.phase === 'open');
+  const free = home.free.filter((f) => !f.mine && !f.free!.going);
+  const count = open.length + free.length + home.plans.length + invites;
+  if (!count) return null;
+  const words = open[0] ? `${open[0].title}: camera is open`
+    : free[0] ? `${free[0].from.name.split(' ')[0]} is free${free[0].text ? `: ${free[0].text}` : ''}`
+      : home.plans[0] ? `Are you in for ${home.plans[0].title}?` : 'Someone invited you to a circle';
   return (
-    <View style={[s.ask, glass]}>
-      <Pressable accessibilityRole="button" onPress={() => router.push(`/circle/${plan.circleId}/detail`)} style={{ gap: 2 }}>
-        <T as="heading">{plan.title}</T>
-        <T color={Ink.soft}>{plan.when}{plan.location ? `, ${plan.location}` : ''}</T>
-        <T as="small" color={Ink.soft}>{plan.circleName}, {plan.going} in so far</T>
-      </Pressable>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button label="Can't" kind="glass" busy={busy === 'out'} disabled={Boolean(busy)} onPress={() => answer('out')} style={{ flex: 1 }} />
-        <Button label="I'm in" busy={busy === 'in'} disabled={Boolean(busy)} onPress={() => answer('in')} style={{ flex: 1 }} />
-      </View>
-    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Happening: ${words}${count > 1 ? `, and ${count - 1} more` : ''}`} onPress={() => router.push('/happening')} style={({ pressed }) => [s.now, glass, pressed && { opacity: 0.8 }]}>
+      <View style={s.live} />
+      <T as="label" numberOfLines={1} style={{ flex: 1, fontSize: 15 }}>{words}</T>
+      {count > 1 && <T as="small" color={Ink.soft}>{count - 1} more</T>}
+      <Ionicons name="chevron-forward" size={16} color={Ink.soft} />
+    </Pressable>
   );
 }
 
-export default function HomeScreen() {
+export default function FeedScreen() {
   const { user } = useAuth();
   const { circles, refresh } = useCircles();
   const [home, setHome] = useState<Home | null>(null);
   const [more, setMore] = useState<FeedItem[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [cameras, setCameras] = useState<ActiveMoment[]>([]);
+  const [invites, setInvites] = useState(0);
   const loading = useRef(false), paged = useRef(false);
 
   const load = useCallback(async () => {
+    getActiveMoments().then(setCameras).catch(() => {});
+    getInvites().then((list) => setInvites(list.length)).catch(() => {});
     try {
       const fresh = await getHome();
       setHome(fresh);
@@ -95,7 +87,7 @@ export default function HomeScreen() {
   const again = async () => { paged.current = false; setMore([]); refresh(); await load(); };
 
   const items = home ? [...home.items, ...more.filter((m) => !home.items.some((i) => i.id === m.id))] : [];
-  const quiet = home && !items.length && !home.free.length && !home.plans.length && !home.stories.length;
+  const quiet = home && !items.length;
   return (
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
       <Backdrop circle={circles[0] ?? { gradientIndex: 0 }} dim={0.44} />
@@ -107,32 +99,25 @@ export default function HomeScreen() {
           ListHeaderComponent={
             <View style={{ gap: 18, paddingBottom: 14 }}>
               <View style={s.head}>
-                <T as="title" accessibilityRole="header" style={{ flex: 1 }}>Home</T>
+                <T as="title" accessibilityRole="header" style={{ flex: 1 }}>Feed</T>
                 <Pressable accessibilityRole="button" accessibilityLabel="Watch videos" onPress={() => router.push('/watch')} style={[s.watch, glass]}>
                   <Ionicons name="play" size={16} color={Ink.text} /><T as="label" style={{ fontSize: 15 }}>Watch</T>
                 </Pressable>
               </View>
               {circles.length > 0 && <Stories rings={home?.stories ?? []} />}
-              <PendingInvites onAccepted={again} />
-              <ActiveMoments />
-              {home && (home.free.length > 0 || home.plans.length > 0) && (
-                <View style={{ gap: 14, paddingHorizontal: 14 }}>
-                  {home.free.map((story) => <FreeCard key={story.id} story={story} onChange={load} />)}
-                  {home.plans.map((plan) => <PlanAsk key={plan.id} plan={plan} onChange={load} />)}
-                </View>
-              )}
+              {home && <Happening home={home} cameras={cameras} invites={invites} />}
             </View>
           }
           ListEmptyComponent={
-            failed ? <View style={s.empty}><T as="heading">Could not load Home</T><Button label="Try again" onPress={load} /></View>
+            failed ? <View style={s.empty}><T as="heading">Could not load your feed</T><Button label="Try again" onPress={load} /></View>
               : !home ? <ActivityIndicator color={Ink.text} style={{ marginTop: 60 }} />
                 : quiet ? (
                   <View style={s.empty}>
                     <T as="heading" style={{ textAlign: 'center' }}>{circles.length ? 'Quiet in here' : 'Start with your people'}</T>
                     <T color={Ink.soft} style={{ textAlign: 'center', marginBottom: 8 }}>
-                      {circles.length ? 'Photos, TikToks and songs your circles share will show up here.' : 'Make a circle for friends, family or campus. Everything here comes from them.'}
+                      {circles.length ? 'Photos, videos, songs and posts from your circles show up here.' : 'Make a circle for friends, family or campus. Everything here comes from them.'}
                     </T>
-                    {circles.length ? <Button label="Add to a story" onPress={() => router.push('/modal/new-story')} /> : (
+                    {circles.length ? <Button label="Post something" onPress={() => router.push('/modal/new-post')} /> : (
                       <><Button label="New circle" onPress={() => router.push('/modal/create-circle')} /><Button label="Join with an invite" kind="glass" onPress={() => router.push('/modal/join-circle')} /></>
                     )}
                   </View>
@@ -153,6 +138,7 @@ const s = StyleSheet.create({
   ring: { width: 78, height: 78, borderRadius: 29, borderWidth: 2.5, padding: 3 },
   disc: { flex: 1, borderRadius: 22, overflow: 'hidden' },
   item: { paddingHorizontal: 14, paddingBottom: 16 },
-  ask: { borderRadius: 30, padding: 18, gap: 14 },
+  now: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, marginHorizontal: 14, paddingHorizontal: 16, borderRadius: 23 },
+  live: { width: 8, height: 8, borderRadius: 4, backgroundColor: Ink.dot },
   empty: { alignItems: 'center', gap: 8, padding: 30 },
 });

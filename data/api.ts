@@ -290,7 +290,7 @@ export function getMessages(circleId: string, afterSeq?: number, limit = 50): Pr
 }
 
 export function postMessage(circleId: string, input: {
-  type: string; text?: string; memoryCaption?: string; mediaId?: string; voiceDuration?: string; replyTo?: string; storyId?: string;
+  type: string; text?: string; memoryCaption?: string; mediaId?: string; voiceDuration?: string; replyTo?: string; storyId?: string; postId?: string;
 }): Promise<ChatMessage> {
   return request<ChatMessage>(`/circles/${circleId}/messages`, { method: 'POST', body: JSON.stringify(input) });
 }
@@ -406,7 +406,7 @@ export type StoryItem = {
 export type Ring = { circleId: string; count: number; unseen: number; latest: string };
 export type FeedItem = { id: string; circleId: string; circleName: string; at: string } & (
   | { kind: 'moment'; title: string; photoCount: number; covers: string[] }
-  | { kind: 'photo' | 'link'; from: Person; photoUri?: string; url?: string; link?: LinkInfo; text?: string; reactions: Reaction[] });
+  | { kind: 'photo' | 'link' | 'text'; from: Person; photoUri?: string; url?: string; link?: LinkInfo; text?: string; reactions: Reaction[] });
 export type OpenPlan = { id: string; circleId: string; circleName: string; title: string; when: string; location: string; going: number };
 export type FeedPage = { items: FeedItem[]; next: string | null };
 export type Home = FeedPage & { stories: Ring[]; free: StoryItem[]; plans: OpenPlan[] };

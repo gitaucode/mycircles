@@ -13,13 +13,21 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#5B35F5",
+        "backgroundColor": "#0F0E12",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.gitgitau.mycircles"
+      "package": "com.gitgitau.mycircles",
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -41,14 +49,25 @@
         "expo-image-picker",
         {
           "photosPermission": "My Circles uses your photos when you send one or set a picture.",
-          "cameraPermission": "My Circles uses the camera when you take a profile picture.",
-          "microphonePermission": false
+          "cameraPermission": "My Circles uses the camera for photos you share with your circles.",
+          "microphonePermission": "My Circles uses the microphone when you record a voice note."
         }
       ],
       [
         "expo-notifications",
         {
+          "icon": "./assets/notification-icon.png",
+          "color": "#7D4BD9",
           "defaultChannel": "default"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 190,
+          "resizeMode": "contain",
+          "backgroundColor": "#0F0E12"
         }
       ]
     ],

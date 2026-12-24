@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { Action, ActionMenu, Backdrop, Button, Cluster, glass, Face, goBack, IconButton, T } from '../../../components/ui';
+import LinkCard, { openLink, playableLink, trimLink } from '../../../components/LinkCard';
 import VoiceNote, { clock } from '../../../components/VoiceNote';
 import { Font, Ink } from '../../../constants/theme';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -45,6 +46,19 @@ function group(messages: ChatMessage[]): Row[] {
 
 const quoted = (r: { type: string; text?: string }) => (r.type === 'deleted' ? 'Message deleted' : r.type === 'memory' ? 'Photo' : r.type === 'voice' ? 'Voice note' : r.text ?? '');
 
+// Links in a message can be tapped.
+function Words({ text, color }: { text: string; color: string }) {
+  return (
+    <T color={color} style={Platform.OS === 'web' ? { overflowWrap: 'anywhere' } as any : null}>
+      {text.split(/(https?:\/\/[^\s<>"']+)/i).map((part, i) => {
+        if (i % 2 === 0) return part;
+        const link = trimLink(part);
+        return <React.Fragment key={i}><T accessibilityRole="link" color={color} style={{ textDecorationLine: 'underline' }} onPress={() => openLink(link)}>{link}</T>{part.slice(link.length)}</React.Fragment>;
+      })}
+    </T>
+  );
+}
+
 function Bubble({ m, own, me, onHold, onPhoto, onReact }: { m: Row; own: boolean; me?: string; onHold?: () => void; onPhoto: (url: string) => void; onReact: (emoji: string | null) => void }) {
   const [showTime, setShowTime] = useState(false);
   const front = own ? Ink.white : Ink.text;
@@ -74,7 +88,9 @@ function Bubble({ m, own, me, onHold, onPhoto, onReact }: { m: Row; own: boolean
       </Pressable>
     );
   } else {
-    content = (
+    const link = m.type === 'text' ? playableLink(m.text) : undefined;
+    const words = link ? (m.text ?? '').replace(link, '').replace(/\s{2,}/g, ' ').trim() : m.text ?? ''; // the card stands in for the link
+    const bubble = link && !words && !m.replyTo ? null : (
       <Pressable onLongPress={onHold} onPress={() => setShowTime(!showTime)} style={[s.bubble, own ? { backgroundColor: Ink.text } : glass]}>
         {m.replyTo && (
           <View style={[s.quote, { borderLeftColor: own ? '#8D8896' : Ink.soft }]}>
@@ -84,9 +100,10 @@ function Bubble({ m, own, me, onHold, onPhoto, onReact }: { m: Row; own: boolean
         )}
         {m.type === 'voice'
           ? <VoiceNote url={m.mediaUrl} durationMs={Number(m.voiceDuration) || 0} color={front} track={own ? '#D5D3DA' : 'rgba(255,255,255,0.3)'} />
-          : <T color={front}>{m.text}</T>}
+          : words ? <Words text={words} color={front} /> : null}
       </Pressable>
     );
+    content = link ? <>{bubble}<LinkCard url={link} onHold={onHold} /></> : bubble;
   }
   return (
     <View>
@@ -329,7 +346,7 @@ const s = StyleSheet.create({
   list: { paddingHorizontal: 14, paddingVertical: 14, width: '100%', maxWidth: 720, alignSelf: 'center' },
   day: { alignSelf: 'center', marginTop: 22, fontSize: 13 },
   line: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
-  bubble: { borderRadius: 20, paddingHorizontal: 15, paddingVertical: 9 },
+  bubble: { maxWidth: '100%', borderRadius: 20, paddingHorizontal: 15, paddingVertical: 9 },
   quote: { borderLeftWidth: 3, paddingLeft: 9, marginBottom: 7, marginTop: 2 },
   reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 2 },
   reaction: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: 8, borderRadius: 14, backgroundColor: 'rgba(29,27,33,0.85)', borderWidth: 1, borderColor: Ink.glassEdge },

@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Button, Confirm, Cover, Face, Field, glass, IconButton, T } from './ui';
+import Soundtrack from './Soundtrack';
 import WhenPicker, { momentTimes } from './WhenPicker';
 import { Ink } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
@@ -22,6 +23,7 @@ export default function Plans({ id, view, isOwner }: { id: string; view: 'plans'
   const [when, setWhen] = useState<Date | null>(null);
   const [needed, setNeeded] = useState(2);
   const [busy, setBusy] = useState('');
+  const [asking, setAsking] = useState(''); // the plan whose song box is open
   const [deleting, setDeleting] = useState<Plan | null>(null);
 
   const load = useCallback(async () => {
@@ -52,7 +54,11 @@ export default function Plans({ id, view, isOwner }: { id: string; view: 'plans'
   }
   async function answer(plan: Plan, status: 'in' | 'out' | 'maybe') {
     setBusy(plan.id);
-    try { await rsvpPlan(plan.id, status); await load(); }
+    try {
+      await rsvpPlan(plan.id, status);
+      if (status === 'in' && !plan.songs.some((song) => song.userId === user?.id)) setAsking(plan.id);
+      await load();
+    }
     catch (e: any) { toast.show(e?.message ?? 'Answer not saved. Try again.', 'error'); }
     finally { setBusy(''); }
   }
@@ -170,6 +176,8 @@ export default function Plans({ id, view, isOwner }: { id: string; view: 'plans'
                 })}
               </View>
             )}
+            <Soundtrack planId={plan.id} songs={plan.songs} me={user?.id} canAdd={mine === 'in' && plan.phase !== 'revealed'} asking={asking === plan.id}
+              onAsk={(open) => setAsking(open ? plan.id : '')} onChange={load} />
           </View>
         );
       })}

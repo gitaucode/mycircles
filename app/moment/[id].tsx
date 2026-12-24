@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import { Backdrop, Button, Cover, Face, glass, goBack, IconButton, T } from '../../components/ui';
+import Soundtrack from '../../components/Soundtrack';
 import { Font, Ink } from '../../constants/theme';
 import { addMomentPhoto, getCircleDetails, getMoment, inviteLinkFor, likeMomentPhoto, Moment, MomentPhoto, removeMomentPhoto } from '../../data/api';
 import { canMakeVideo, makeStoryVideo } from '../../lib/storyVideo';
@@ -223,6 +224,7 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
             <Button label={making === null ? (canMakeVideo ? 'Make a video' : 'Share') : `Making your video, ${Math.round(making * 100)}%`} icon={canMakeVideo ? 'film-outline' : 'share-outline'} disabled={making !== null} onPress={makeVideo} />
           )}
           <Button label="Watch again" kind="glass" icon="refresh" disabled={making !== null} onPress={() => { reload(); setAt(-1); }} />
+          {moment.songs.length > 0 && <View style={[s.card, glass]}><Soundtrack planId={moment.id} songs={moment.songs} /></View>}
           <View style={s.wall}>
             {photos.map((p, i) => (
               <Pressable key={p.id} accessibilityRole="imagebutton" accessibilityLabel={`Photo from ${p.name}`} disabled={making !== null} onPress={() => { setPaused(false); setAt(i); }} style={s.print}>

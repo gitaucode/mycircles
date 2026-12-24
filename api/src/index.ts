@@ -1,6 +1,7 @@
 // ─── Environment ─────────────────────────────────────────────────────────────
 
 import { CircleRoom } from './room';
+import { LinkInfo, lookUp } from './links';
 import { isSealed, loadPlan, MAX_PHOTOS_EACH, MomentPlan, phaseOf, PLAN_WITH_COUNTS, readTimes } from './moments';
 
 export { CircleRoom };
@@ -172,7 +173,7 @@ async function verifyPassword(password: string, stored: string): Promise<boolean
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+  'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Circle-Id',
 };
 
@@ -895,7 +896,7 @@ async function deleteAccount(request: Request, userId: string, env: Env): Promis
       `UPDATE messages SET deleted_at = COALESCE(deleted_at, CURRENT_TIMESTAMP), text = NULL, memory_caption = NULL,
          voice_duration = NULL, media_id = NULL WHERE sender_id = ?`).bind(userId),
     env.DB.prepare('UPDATE circles SET cover_media_id = NULL WHERE cover_media_id IN (SELECT id FROM media WHERE owner_user_id = ?)').bind(userId),
-    ...['circle_members', 'circle_identities', 'circle_invites', 'plan_members', 'plan_rsvps']
+    ...['circle_members', 'circle_identities', 'circle_invites', 'plan_members', 'plan_rsvps', 'plan_songs']
       .map(table => env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId)),
     env.DB.prepare('DELETE FROM circle_invites WHERE invited_by = ?').bind(userId),
     env.DB.prepare('DELETE FROM blocks WHERE blocker_id = ?1 OR blocked_id = ?1').bind(userId),
@@ -1081,11 +1082,12 @@ async function listPlans(circleId: string, userId: string, origin: string, env: 
         WHERE mp.plan_id = p.id GROUP BY mp.id ORDER BY COUNT(l.user_id) DESC, mp.created_at LIMIT 1) AS best
      FROM plans p WHERE p.circle_id = ?1 ORDER BY COALESCE(p.starts_at, p.created_at) ASC`
   ).bind(circleId, userId).all<PlanRow & MomentPlan & { photos: number; my_photos: number; best: string | null }>();
+  const songs = await songsFor('p.circle_id = ?1', circleId, userId, env);
   return json(await Promise.all(results.map(async (row) => {
     const phase = phaseOf(row);
     return {
       ...mapPlan(row), startsAt: row.starts_at ?? undefined, opensAt: row.opens_at ?? undefined, revealsAt: row.reveals_at ?? undefined,
-      needed: row.needed, phase, photoCount: row.photos, myPhotoCount: row.my_photos, createdBy: row.created_by ?? undefined,
+      needed: row.needed, phase, photoCount: row.photos, myPhotoCount: row.my_photos, songs: songs.get(row.id) ?? [], createdBy: row.created_by ?? undefined,
       coverUri: phase === 'revealed' && row.best ? await mediaUrl(row.best, origin, env) : undefined,
     };
   })));
@@ -1137,6 +1139,53 @@ async function deletePlan(planId: string, userId: string, env: Env): Promise<Res
   return json({ ok: true });
 }
 
+// ─── Soundtracks ─────────────────────────────────────────────────────────────
+
+type Song = LinkInfo & { userId: string; from: string };
+
+// Songs count while the person who picked them is still going and still in the circle.
+async function songsFor(where: 'p.id = ?1' | 'p.circle_id = ?1', id: string, userId: string, env: Env): Promise<Map<string, Song[]>> {
+  const { results } = await env.DB.prepare(
+    `SELECT ps.plan_id, ps.user_id, ps.data, ${PERSON.name} AS name
+     FROM plan_songs ps JOIN plans p ON p.id = ps.plan_id JOIN users u ON u.id = ps.user_id
+     JOIN plan_members pm ON pm.plan_id = ps.plan_id AND pm.user_id = ps.user_id
+     JOIN circle_members cm ON cm.circle_id = p.circle_id AND cm.user_id = ps.user_id
+     ${identity('ps.user_id', 'p.circle_id')}
+     WHERE ${where} AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = ?2 AND b.blocked_id = ps.user_id)
+     ORDER BY ps.created_at, ps.rowid`
+  ).bind(id, userId).all<{ plan_id: string; user_id: string; data: string; name: string }>();
+  const map = new Map<string, Song[]>();
+  for (const row of results) map.set(row.plan_id, [...(map.get(row.plan_id) ?? []), { ...JSON.parse(row.data) as LinkInfo, userId: row.user_id, from: row.name }]);
+  return map;
+}
+
+async function planSong(request: Request, planId: string, userId: string, env: Env): Promise<Response> {
+  const plan = await loadPlan(planId, env);
+  if (!plan || !await isCircleMember(plan.circle_id, userId, env)) return notFound();
+  if (request.method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM plan_songs WHERE plan_id = ? AND user_id = ?').bind(planId, userId).run();
+    return json({ ok: true });
+  }
+  if (['revealed', 'missed'].includes(phaseOf(plan))) return json({ message: 'This plan is over, so its soundtrack is final' }, { status: 409 });
+  if (!await env.DB.prepare('SELECT 1 FROM plan_members WHERE plan_id = ? AND user_id = ?').bind(planId, userId).first())
+    return json({ message: 'Tap Going first, then add your song' }, { status: 409 });
+  const { url } = await request.json() as { url?: string };
+  const info = typeof url === 'string' ? await lookUp(url, userId, env) : null;
+  if (info === 'busy') return json({ message: 'Too many links at once. Wait a minute, then try again.' }, { status: 429 });
+  if (!info) return badRequest('Could not find that song. Copy its link from Spotify, Apple Music or YouTube.');
+  if (!info.isSong) return badRequest('That is not one song. Open the song itself and copy its link.');
+  await env.DB.prepare(
+    `INSERT INTO plan_songs (plan_id, user_id, data) VALUES (?, ?, ?) ON CONFLICT(plan_id, user_id) DO UPDATE SET data = excluded.data`
+  ).bind(planId, userId, JSON.stringify(info)).run();
+  return json({ ok: true }, { status: 201 });
+}
+
+async function linkInfo(url: URL, userId: string, env: Env): Promise<Response> {
+  const info = await lookUp(url.searchParams.get('url') ?? '', userId, env);
+  if (info === 'busy') return json({ message: 'Wait a minute, then try again.' }, { status: 429 });
+  return info ? json(info) : notFound();
+}
+
 // ─── Moments ──────────────────────────────────────────────────────────────────
 
 type PhotoRow = { id: string; media_id: string; user_id: string; created_at: string; name: string; initials: string;
@@ -1163,6 +1212,7 @@ async function getMoment(planId: string, userId: string, origin: string, env: En
     id: plan.id, circleId: plan.circle_id, circleName: circle?.name, title: plan.title, phase,
     startsAt: plan.starts_at, opensAt: plan.opens_at, revealsAt: plan.reveals_at, needed: plan.needed, going: plan.going,
     photoCount: results.length, peopleCount: new Set(results.map(p => p.user_id)).size, maxEach: MAX_PHOTOS_EACH,
+    songs: (await songsFor('p.id = ?1', planId, userId, env)).get(planId) ?? [],
     photos: await Promise.all(visible.map(async (p) => ({
       id: p.id, url: await mediaUrl(p.media_id, origin, env), mine: p.user_id === userId, userId: p.user_id, name: p.name,
       likes: p.likes, liked: Boolean(p.liked), at: isoTime(p.created_at),
@@ -1445,6 +1495,9 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     if (momentMatch && method === 'POST' && momentMatch[2] === 'photos')  return await addMomentPhoto(request, momentMatch[1], userId, env);
     const photoMatch = path.match(/^\/moment-photos\/([^/]+)(\/like)?$/);
     if (photoMatch && (photoMatch[2] ? method === 'POST' : method === 'DELETE')) return await momentPhotoAction(request, photoMatch[1], userId, env);
+    const songMatch = path.match(/^\/plans\/([^/]+)\/song$/);
+    if (songMatch && (method === 'PUT' || method === 'DELETE')) return await planSong(request, songMatch[1], userId, env);
+    if (method === 'GET' && path === '/links')            return await linkInfo(url, userId, env);
     if (method === 'GET' && path === '/moments/active')   return await activeMoments(userId, url.origin, env);
     const planMatch = path.match(/^\/plans\/([^/]+)$/);
     if (planMatch && method === 'DELETE')                 return await deletePlan(planMatch[1], userId, env);

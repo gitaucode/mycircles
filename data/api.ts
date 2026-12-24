@@ -169,6 +169,7 @@ export type Plan = {
   phase: Phase;
   photoCount: number;
   myPhotoCount: number;
+  songs: Song[];
   coverUri?: string;
 };
 
@@ -356,7 +357,7 @@ export function deletePlan(id: string): Promise<{ ok: boolean }> {
 export type MomentPhoto = { id: string; url: string; mine: boolean; userId: string; name: string; likes: number; liked: boolean; at: string; face: Face };
 export type Moment = {
   id: string; circleId: string; circleName: string; title: string; phase: Phase; startsAt?: string; opensAt?: string; revealsAt?: string;
-  needed: number; going: number; photoCount: number; peopleCount: number; maxEach: number; photos: MomentPhoto[];
+  needed: number; going: number; photoCount: number; peopleCount: number; maxEach: number; photos: MomentPhoto[]; songs: Song[];
 };
 export type ActiveMoment = { id: string; title: string; circleName: string; phase: Phase; photoCount: number; revealsAt: string; coverUri?: string };
 
@@ -369,4 +370,26 @@ export async function addMomentPhoto(planId: string, circleId: string, photoUri:
 export function removeMomentPhoto(id: string): Promise<{ ok: boolean }> { return request<{ ok: boolean }>(`/moment-photos/${id}`, { method: 'DELETE' }); }
 export function likeMomentPhoto(id: string, liked: boolean): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>(`/moment-photos/${id}/like`, { method: 'POST', body: JSON.stringify({ liked }) });
+}
+
+export type LinkInfo = {
+  service: 'tiktok' | 'spotify' | 'apple' | 'youtube'; shape: 'tall' | 'wide' | 'song' | 'list'; isSong: boolean;
+  url: string; embed: string; title: string; by?: string; thumb?: string;
+};
+export type Song = LinkInfo & { userId: string; from: string };
+
+const seen = new Map<string, Promise<LinkInfo>>();
+export function getLink(url: string): Promise<LinkInfo> {
+  const known = seen.get(url);
+  if (known) return known;
+  const found = request<LinkInfo>(`/links?url=${encodeURIComponent(url)}`);
+  seen.set(url, found);
+  found.catch(() => setTimeout(() => seen.delete(url), 60_000)); // let it try again later
+  return found;
+}
+export function setPlanSong(planId: string, url: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/plans/${planId}/song`, { method: 'PUT', body: JSON.stringify({ url }) });
+}
+export function removePlanSong(planId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/plans/${planId}/song`, { method: 'DELETE' });
 }

@@ -7,6 +7,7 @@ import { Geist_400Regular } from '@expo-google-fonts/geist/400Regular';
 import { Geist_500Medium } from '@expo-google-fonts/geist/500Medium';
 import { Geist_600SemiBold } from '@expo-google-fonts/geist/600SemiBold';
 
+import UpdateBar from '../components/UpdateBar';
 import NotificationTaps from '../components/NotificationTaps';
 import { AuthProvider } from '../contexts/AuthContext';
 import { ToastProvider } from '../providers/ToastProvider';
@@ -36,6 +37,7 @@ export default function RootLayout() {
               <Stack.Screen name="modal/blocked" options={modal} />
               <Stack.Screen name="modal/delete-account" options={modal} />
             </Stack>
+            <UpdateBar />
           </GestureHandlerRootView>
         </ToastProvider>
       </AuthProvider>

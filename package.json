@@ -44,7 +44,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "build:test": "EXPO_PUBLIC_API_URL=https://my-circles-test.stephen-gitau.workers.dev/api expo export --platform web"
+    "build:test": "EXPO_PUBLIC_API_URL=https://my-circles-test.stephen-gitau.workers.dev/api expo export --platform web && node scripts/fix-web-assets.js"
   },
   "private": true
 }

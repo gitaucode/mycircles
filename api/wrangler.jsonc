@@ -25,6 +25,7 @@
   "env": {
     "test": {
       "name": "my-circles-test",
+      "preview_urls": false,
       "assets": {
         "directory": "../dist",
         "not_found_handling": "single-page-application",

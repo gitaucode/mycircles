@@ -1,6 +1,7 @@
 // ─── Environment ─────────────────────────────────────────────────────────────
 
 import { CircleRoom } from './room';
+import { isSealed, loadPlan, MAX_PHOTOS_EACH, MomentPlan, phaseOf, PLAN_WITH_COUNTS, readTimes } from './moments';
 
 export { CircleRoom };
 
@@ -67,6 +68,11 @@ type MessageRow = {
   deleted_at: string | null;
   sender_avatar_id: string | null;
   sender_photo_id: string | null;
+  plan_id: string | null;
+  reply_to: string | null;
+  r_type: string | null;
+  r_text: string | null;
+  r_name: string | null;
 };
 
 type PlanRow = {
@@ -270,7 +276,7 @@ async function mapCircle(row: CircleRow, viewerId: string, origin: string, env: 
   };
 }
 
-async function mapMessage(row: MessageRow, origin: string, env: Env) {
+async function mapMessage(row: MessageRow, origin: string, env: Env, reactions: Reaction[] = []) {
   const deleted = Boolean(row.deleted_at);
   return {
     id:            row.id,
@@ -288,6 +294,9 @@ async function mapMessage(row: MessageRow, origin: string, env: Env) {
     memoryCaption: deleted ? undefined : row.memory_caption ?? undefined,
     mediaId:       deleted ? undefined : row.media_id ?? undefined,
     mediaUrl:      !deleted && row.media_id ? await mediaUrl(row.media_id, origin, env) : undefined,
+    planId:        row.plan_id ?? undefined,
+    replyTo:       !deleted && row.reply_to ? { id: row.reply_to, name: row.r_name ?? '', type: row.r_type ?? 'deleted', text: row.r_type === 'deleted' ? undefined : row.r_text ?? undefined } : undefined,
+    reactions:     deleted ? [] : reactions,
     timestamp:     isoTime(row.created_at),
   };
 }
@@ -504,7 +513,7 @@ async function listCircles(userId: string, origin: string, env: Env): Promise<Re
       (
         SELECT CASE WHEN m.sender_id = my_mem.user_id THEN 'You' ELSE substr(COALESCE(li.name, lu.name), 1, instr(COALESCE(li.name, lu.name) || ' ', ' ') - 1) END
           || ': ' || CASE WHEN m.deleted_at IS NOT NULL THEN 'Message deleted'
-          WHEN m.type = 'memory' THEN 'Photo' WHEN m.type = 'voice' THEN 'Voice note'
+          WHEN m.type = 'moment' THEN m.text WHEN m.type = 'memory' THEN 'Photo' WHEN m.type = 'voice' THEN 'Voice note'
           ELSE COALESCE(m.text, m.type) END
         FROM messages m JOIN users lu ON lu.id = m.sender_id
         LEFT JOIN circle_identities li ON li.user_id = m.sender_id AND li.circle_id = m.circle_id
@@ -711,8 +720,46 @@ async function joinByInvite(token: string, userId: string, env: Env): Promise<Re
 const MESSAGE_SELECT = `SELECT m.id, m.circle_id, m.sender_id, ${PERSON.name} AS sender_name,
     ${PERSON.initials} AS sender_initials, ${PERSON.gradient} AS sender_gradient,
     ${PERSON.avatar} AS sender_avatar_id, ${PERSON.photo} AS sender_photo_id,
-    m.type, m.text, m.voice_duration, m.memory_caption, m.media_id, m.created_at, m.seq, m.deleted_at
-  FROM messages m JOIN users u ON u.id = m.sender_id ${identity('m.sender_id', 'm.circle_id')}`;
+    m.type, m.text, m.voice_duration, m.memory_caption, m.media_id, m.created_at, m.seq, m.deleted_at,
+    m.plan_id, m.reply_to, CASE WHEN rm.deleted_at IS NULL THEN rm.type ELSE 'deleted' END AS r_type,
+    substr(rm.text, 1, 140) AS r_text, COALESCE(ri.name, ru.name) AS r_name
+  FROM messages m JOIN users u ON u.id = m.sender_id ${identity('m.sender_id', 'm.circle_id')}
+  LEFT JOIN messages rm ON rm.id = m.reply_to LEFT JOIN users ru ON ru.id = rm.sender_id
+  LEFT JOIN circle_identities ri ON ri.user_id = rm.sender_id AND ri.circle_id = rm.circle_id`;
+
+type Reaction = { emoji: string; userIds: string[] };
+
+async function reactionsFor(ids: string[], env: Env): Promise<Map<string, Reaction[]>> {
+  const found = new Map<string, Reaction[]>();
+  if (ids.length === 0) return found;
+  const { results } = await env.DB.prepare(
+    `SELECT message_id, emoji, user_id FROM message_reactions WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY rowid`
+  ).bind(JSON.stringify(ids)).all<{ message_id: string; emoji: string; user_id: string }>();
+  for (const { message_id, emoji, user_id } of results) {
+    const list = found.get(message_id) ?? [];
+    const same = list.find(x => x.emoji === emoji);
+    if (same) same.userIds.push(user_id); else list.push({ emoji, userIds: [user_id] });
+    found.set(message_id, list);
+  }
+  return found;
+}
+
+const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200d|\ufe0f){1,8}$/u;
+
+async function react(request: Request, messageId: string, userId: string, env: Env): Promise<Response> {
+  const { emoji } = await request.json() as { emoji?: string | null };
+  if (emoji && !EMOJI.test(emoji)) return badRequest('That is not an emoji');
+  const message = await env.DB.prepare('SELECT circle_id FROM messages WHERE id = ? AND deleted_at IS NULL')
+    .bind(messageId).first<{ circle_id: string }>();
+  if (!message || !await isCircleMember(message.circle_id, userId, env)) return notFound();
+  await (emoji
+    ? env.DB.prepare(`INSERT INTO message_reactions (message_id, user_id, emoji) VALUES (?, ?, ?)
+        ON CONFLICT(message_id, user_id) DO UPDATE SET emoji = excluded.emoji`).bind(messageId, userId, emoji)
+    : env.DB.prepare('DELETE FROM message_reactions WHERE message_id = ? AND user_id = ?').bind(messageId, userId)).run();
+  const reactions = (await reactionsFor([messageId], env)).get(messageId) ?? [];
+  await room(message.circle_id, env).broadcast(JSON.stringify({ event: 'reactions', id: messageId, reactions })).catch(() => {});
+  return json({ reactions });
+}
 
 async function listMessages(circleId: string, userId: string, url: URL, env: Env): Promise<Response> {
   if (!await isCircleMember(circleId, userId, env)) return unauthorized();
@@ -732,7 +779,8 @@ async function listMessages(circleId: string, userId: string, url: URL, env: Env
     rows = (await env.DB.prepare(`${MESSAGE_SELECT} WHERE m.circle_id = ? AND ${NOT_BLOCKED} ORDER BY m.seq DESC LIMIT ?`)
       .bind(circleId, userId, limit).all<MessageRow>()).results.reverse();
   }
-  return json(await Promise.all(rows.map(row => mapMessage(row, url.origin, env))));
+  const reactions = await reactionsFor(rows.map(row => row.id), env);
+  return json(await Promise.all(rows.map(row => mapMessage(row, url.origin, env, reactions.get(row.id)))));
 }
 
 async function setCircleProfile(request: Request, circleId: string, userId: string, origin: string, env: Env): Promise<Response> {
@@ -854,6 +902,7 @@ async function deleteAccount(request: Request, userId: string, env: Env): Promis
     env.DB.prepare(
       `UPDATE users SET name = 'Deleted account', username = ?, initials = '–', email = NULL, bio = NULL, password_hash = NULL,
          push_token = NULL, avatar_id = NULL, photo_media_id = NULL WHERE id = ?`).bind(`@deleted_${crypto.randomUUID()}`, userId),
+    ...['moment_likes', 'message_reactions'].map(table => env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId)),
     env.DB.prepare('DELETE FROM media WHERE owner_user_id = ?').bind(userId),
   ]);
   for (let i = 0; i < files.length; i += 500) await env.MEDIA.delete(files.slice(i, i + 500).map(f => f.r2_key));
@@ -905,8 +954,9 @@ async function deleteMessage(id: string, userId: string, env: Env): Promise<Resp
 
   await env.DB.prepare(
     `UPDATE messages SET deleted_at = CURRENT_TIMESTAMP, text = NULL, memory_caption = NULL,
-       voice_duration = NULL, media_id = NULL WHERE id = ?`
+       voice_duration = NULL, media_id = NULL, reply_to = NULL WHERE id = ?`
   ).bind(id).run();
+  await env.DB.prepare('DELETE FROM message_reactions WHERE message_id = ?').bind(id).run();
   if (message.media_id) {
     await env.DB.prepare('UPDATE circles SET cover_media_id = NULL WHERE cover_media_id = ?').bind(message.media_id).run();
     const media = await env.DB.prepare('DELETE FROM media WHERE id = ? RETURNING r2_key')
@@ -964,12 +1014,14 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
   if (!isMember) return unauthorized();
 
   const body = await request.json() as {
-    type?: string; text?: string; voiceDuration?: string; memoryCaption?: string; mediaId?: string;
+    type?: string; text?: string; voiceDuration?: string; memoryCaption?: string; mediaId?: string; replyTo?: string;
   };
   if (!body.type) return badRequest('Message type is required');
   if (!['text', 'voice', 'memory'].includes(body.type)) return badRequest('Unknown message type');
   if (body.type === 'text' && !body.text?.trim()) return badRequest('Text is required');
   if ((body.text?.length ?? 0) > 4000) return badRequest('That message is too long');
+  if (body.replyTo && !await env.DB.prepare('SELECT 1 FROM messages WHERE id = ? AND circle_id = ?').bind(body.replyTo, circleId).first())
+    return badRequest('That message is not in this circle');
   if (body.mediaId) {
     const owned = await env.DB.prepare('SELECT 1 FROM media WHERE id = ? AND owner_user_id = ? AND circle_id = ?')
       .bind(body.mediaId, userId, circleId).first();
@@ -978,14 +1030,15 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
 
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    `INSERT INTO messages (id, circle_id, sender_id, type, text, voice_duration, memory_caption, media_id, seq)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(seq), 0) + 1 FROM messages`
+    `INSERT INTO messages (id, circle_id, sender_id, type, text, voice_duration, memory_caption, media_id, reply_to, seq)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(seq), 0) + 1 FROM messages`
   ).bind(
     id, circleId, userId, body.type,
     body.text?.trim() ?? null,
     body.voiceDuration ?? null,
     body.memoryCaption ?? null,
     body.mediaId ?? null,
+    body.replyTo ?? null,
   ).run();
 
   const row = await env.DB.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).bind(id).first<MessageRow>();
@@ -1015,59 +1068,192 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
 
 // ─── Plan handlers ────────────────────────────────────────────────────────────
 
-async function listPlans(circleId: string, userId: string, env: Env): Promise<Response> {
-  const isMember = await env.DB.prepare(
-    'SELECT 1 FROM circle_members WHERE circle_id = ? AND user_id = ?'
-  ).bind(circleId, userId).first();
-  if (!isMember) return unauthorized();
-
+async function listPlans(circleId: string, userId: string, origin: string, env: Env): Promise<Response> {
+  if (!await isCircleMember(circleId, userId, env)) return unauthorized();
   const { results } = await env.DB.prepare(
-    `SELECT p.id, p.circle_id, p.title, p.date_label, p.time_label,
-       p.location, p.tag, p.created_at,
-       COALESCE(json_group_array(pm.user_id), '[]') AS member_ids
-     FROM plans p
-     LEFT JOIN plan_members pm ON pm.plan_id = p.id
-     WHERE p.circle_id = ?
-     GROUP BY p.id ORDER BY p.created_at ASC`
-  ).bind(circleId).all<PlanRow>();
-  return json(results.map(mapPlan));
+    `SELECT p.id, p.circle_id, p.title, p.date_label, p.time_label, p.location, p.tag, p.created_at, p.created_by,
+       p.starts_at, p.opens_at, p.reveals_at, p.needed,
+       (SELECT COUNT(*) FROM plan_members WHERE plan_id = p.id) AS going,
+       (SELECT COALESCE(json_group_array(user_id), '[]') FROM plan_members WHERE plan_id = p.id) AS member_ids,
+       (SELECT COUNT(*) FROM moment_photos WHERE plan_id = p.id) AS photos,
+       (SELECT COUNT(*) FROM moment_photos WHERE plan_id = p.id AND user_id = ?2) AS my_photos,
+       (SELECT mp.media_id FROM moment_photos mp LEFT JOIN moment_likes l ON l.photo_id = mp.id
+        WHERE mp.plan_id = p.id GROUP BY mp.id ORDER BY COUNT(l.user_id) DESC, mp.created_at LIMIT 1) AS best
+     FROM plans p WHERE p.circle_id = ?1 ORDER BY COALESCE(p.starts_at, p.created_at) ASC`
+  ).bind(circleId, userId).all<PlanRow & MomentPlan & { photos: number; my_photos: number; best: string | null }>();
+  return json(await Promise.all(results.map(async (row) => {
+    const phase = phaseOf(row);
+    return {
+      ...mapPlan(row), startsAt: row.starts_at ?? undefined, opensAt: row.opens_at ?? undefined, revealsAt: row.reveals_at ?? undefined,
+      needed: row.needed, phase, photoCount: row.photos, myPhotoCount: row.my_photos, createdBy: row.created_by ?? undefined,
+      coverUri: phase === 'revealed' && row.best ? await mediaUrl(row.best, origin, env) : undefined,
+    };
+  })));
 }
 
-async function createPlan(request: Request, circleId: string, userId: string, env: Env): Promise<Response> {
-  const isMember = await env.DB.prepare(
-    'SELECT 1 FROM circle_members WHERE circle_id = ? AND user_id = ?'
-  ).bind(circleId, userId).first();
-  if (!isMember) return unauthorized();
-
+async function createPlan(request: Request, circleId: string, userId: string, env: Env, ctx: ExecutionContext): Promise<Response> {
+  if (!await isCircleMember(circleId, userId, env)) return unauthorized();
   const body = await request.json() as {
     title?: string; date?: string; time?: string; location?: string; tag?: string;
+    startsAt?: string; opensAt?: string; revealsAt?: string; needed?: number;
   };
   if (!body.title?.trim()) return badRequest('Plan title is required');
   if (!body.date?.trim())  return badRequest('Date is required');
+  const times = body.startsAt ? readTimes(body) : undefined;
+  if (times === null) return badRequest('Choose a day and time that has not passed');
+  const needed = Math.max(1, Math.min(50, Math.floor(Number(body.needed) || 2)));
 
   const id = crypto.randomUUID();
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO plans (id, circle_id, title, date_label, time_label, location, tag)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).bind(id, circleId, body.title.trim(), body.date.trim(),
-      body.time?.trim() ?? '', body.location?.trim() ?? '', body.tag?.trim() ?? ''),
-    env.DB.prepare('INSERT OR IGNORE INTO plan_members (plan_id, user_id) VALUES (?, ?)')
-      .bind(id, userId),
+      `INSERT INTO plans (id, circle_id, title, date_label, time_label, location, tag, created_by, starts_at, opens_at, reveals_at, needed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(id, circleId, body.title.trim().slice(0, 80), body.date.trim().slice(0, 40), body.time?.trim().slice(0, 20) ?? '',
+      body.location?.trim().slice(0, 80) ?? '', body.tag?.trim().slice(0, 40) ?? '', userId,
+      times?.starts ?? null, times?.opens ?? null, times?.reveals ?? null, needed),
+    env.DB.prepare('INSERT OR IGNORE INTO plan_members (plan_id, user_id) VALUES (?, ?)').bind(id, userId),
+    env.DB.prepare("INSERT OR IGNORE INTO plan_rsvps (plan_id, user_id, status) VALUES (?, ?, 'in')").bind(id, userId),
   ]);
-
-  try {
-    const circle = await env.DB.prepare('SELECT name FROM circles WHERE id = ?').bind(circleId).first<{name: string}>();
-    const sender = await env.DB.prepare(`SELECT ${PERSON.name} AS name FROM users u ${identity('u.id', '?')} WHERE u.id = ?`).bind(circleId, userId).first<{name: string}>();
-    const senderName = sender?.name ?? 'Someone';
-    const circleName = circle?.name ?? 'your circle';
-    
-    await notifyCircleMembers(env, circleId, userId, `${senderName} in ${circleName}`, `Created a new plan: ${body.title.trim()}`);
-  } catch (e) {
-    console.warn(e);
-  }
-
+  const names = await env.DB.prepare(
+    `SELECT c.name AS circle, ${PERSON.name} AS sender FROM circles c JOIN users u ON u.id = ?1 ${identity('u.id', 'c.id')} WHERE c.id = ?2`
+  ).bind(userId, circleId).first<{ circle: string; sender: string }>();
+  ctx.waitUntil(notifyCircleMembers(env, circleId, userId, names?.circle ?? 'My Circles', `${names?.sender}: ${body.title.trim()}, ${body.date.trim()}. Are you in?`));
   return json({ id }, { status: 201 });
+}
+
+async function deletePlan(planId: string, userId: string, env: Env): Promise<Response> {
+  const plan = await env.DB.prepare('SELECT p.circle_id, p.created_by, c.created_by_user_id AS owner FROM plans p JOIN circles c ON c.id = p.circle_id WHERE p.id = ?')
+    .bind(planId).first<{ circle_id: string; created_by: string | null; owner: string }>();
+  if (!plan || !await isCircleMember(plan.circle_id, userId, env)) return notFound();
+  if (plan.created_by !== userId && plan.owner !== userId) return json({ message: 'Only the person who made this plan can delete it' }, { status: 403 });
+  const { results } = await env.DB.prepare('SELECT m.id, m.r2_key FROM media m JOIN moment_photos mp ON mp.media_id = m.id WHERE mp.plan_id = ?')
+    .bind(planId).all<{ id: string; r2_key: string }>();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM media WHERE id IN (SELECT media_id FROM moment_photos WHERE plan_id = ?)').bind(planId),
+    env.DB.prepare("DELETE FROM messages WHERE plan_id = ? AND type = 'moment'").bind(planId),
+    env.DB.prepare('DELETE FROM plans WHERE id = ?').bind(planId),
+  ]);
+  for (let i = 0; i < results.length; i += 500) await env.MEDIA.delete(results.slice(i, i + 500).map(m => m.r2_key));
+  return json({ ok: true });
+}
+
+// ─── Moments ──────────────────────────────────────────────────────────────────
+
+type PhotoRow = { id: string; media_id: string; user_id: string; created_at: string; name: string; initials: string;
+  gradient: number; avatar_id: string | null; photo_id: string | null; likes: number; liked: number };
+
+async function getMoment(planId: string, userId: string, origin: string, env: Env): Promise<Response> {
+  const plan = await loadPlan(planId, env);
+  if (!plan || !await isCircleMember(plan.circle_id, userId, env)) return notFound();
+  const phase = phaseOf(plan);
+  const { results } = await env.DB.prepare(
+    `SELECT mp.id, mp.media_id, mp.user_id, mp.created_at, ${PERSON.name} AS name, ${PERSON.initials} AS initials,
+       ${PERSON.gradient} AS gradient, ${PERSON.avatar} AS avatar_id, ${PERSON.photo} AS photo_id,
+       (SELECT COUNT(*) FROM moment_likes WHERE photo_id = mp.id) AS likes,
+       EXISTS (SELECT 1 FROM moment_likes WHERE photo_id = mp.id AND user_id = ?2) AS liked
+     FROM moment_photos mp JOIN users u ON u.id = mp.user_id ${identity('mp.user_id', '?3')}
+     WHERE mp.plan_id = ?1 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = ?2 AND b.blocked_id = mp.user_id)
+     ORDER BY mp.created_at, mp.rowid`
+  ).bind(planId, userId, plan.circle_id).all<PhotoRow>();
+  // Before the reveal you get your own photos and a count. Nothing else leaves the server.
+  const visible = phase === 'revealed' ? results : results.filter(p => p.user_id === userId);
+  const circle = await env.DB.prepare('SELECT name, invite_token, invite_expires_at FROM circles WHERE id = ?')
+    .bind(plan.circle_id).first<{ name: string; invite_token: string | null; invite_expires_at: string | null }>();
+  return json({
+    id: plan.id, circleId: plan.circle_id, circleName: circle?.name, title: plan.title, phase,
+    startsAt: plan.starts_at, opensAt: plan.opens_at, revealsAt: plan.reveals_at, needed: plan.needed, going: plan.going,
+    photoCount: results.length, peopleCount: new Set(results.map(p => p.user_id)).size, maxEach: MAX_PHOTOS_EACH,
+    photos: await Promise.all(visible.map(async (p) => ({
+      id: p.id, url: await mediaUrl(p.media_id, origin, env), mine: p.user_id === userId, userId: p.user_id, name: p.name,
+      likes: p.likes, liked: Boolean(p.liked), at: isoTime(p.created_at),
+      face: { initials: p.initials, gradientIndex: p.gradient, avatarId: p.avatar_id ?? undefined, photoUri: p.photo_id ? await mediaUrl(p.photo_id, origin, env) : undefined },
+    }))),
+  });
+}
+
+async function addMomentPhoto(request: Request, planId: string, userId: string, env: Env): Promise<Response> {
+  const { mediaId } = await request.json() as { mediaId?: string };
+  const plan = await loadPlan(planId, env);
+  if (!plan || !await isCircleMember(plan.circle_id, userId, env)) return notFound();
+  if (phaseOf(plan) !== 'open') return json({ message: 'The camera is not open for this plan' }, { status: 409 });
+  const owned = await env.DB.prepare(
+    `SELECT 1 FROM media WHERE id = ? AND owner_user_id = ? AND circle_id = ? AND content_type LIKE 'image/%'
+       AND NOT EXISTS (SELECT 1 FROM messages WHERE media_id = media.id)`
+  ).bind(mediaId ?? '', userId, plan.circle_id).first();
+  if (!owned) return badRequest('Upload the photo to this circle first');
+  const added = await env.DB.prepare(
+    `INSERT OR IGNORE INTO moment_photos (id, plan_id, user_id, media_id)
+     SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM moment_photos WHERE plan_id = ?2 AND user_id = ?3) < ?5`
+      .replace('SELECT ?, ?, ?, ?', 'SELECT ?1, ?2, ?3, ?4')
+  ).bind(crypto.randomUUID(), planId, userId, mediaId, MAX_PHOTOS_EACH).run();
+  if (!added.meta.changes) return json({ message: `You have used all ${MAX_PHOTOS_EACH} of your photos` }, { status: 409 });
+  return json({ ok: true }, { status: 201 });
+}
+
+async function momentPhotoAction(request: Request, photoId: string, userId: string, env: Env): Promise<Response> {
+  const photo = await env.DB.prepare('SELECT plan_id, user_id, media_id FROM moment_photos WHERE id = ?')
+    .bind(photoId).first<{ plan_id: string; user_id: string; media_id: string }>();
+  const plan = photo && await loadPlan(photo.plan_id, env);
+  if (!photo || !plan || !await isCircleMember(plan.circle_id, userId, env)) return notFound();
+  if (request.method === 'DELETE') {
+    if (photo.user_id !== userId) return json({ message: 'You can only remove your own photos' }, { status: 403 });
+    const media = await env.DB.prepare('DELETE FROM media WHERE id = ? RETURNING r2_key').bind(photo.media_id).first<{ r2_key: string }>();
+    if (media) await env.MEDIA.delete(media.r2_key);
+    return json({ ok: true });
+  }
+  if (phaseOf(plan) !== 'revealed') return notFound();
+  const { liked } = await request.json() as { liked?: boolean };
+  await env.DB.prepare(liked ? 'INSERT OR IGNORE INTO moment_likes (photo_id, user_id) VALUES (?, ?)' : 'DELETE FROM moment_likes WHERE photo_id = ? AND user_id = ?')
+    .bind(photoId, userId).run();
+  return json({ ok: true });
+}
+
+// What is worth showing on the main screen: cameras open now, and photos that just came out.
+async function activeMoments(userId: string, origin: string, env: Env): Promise<Response> {
+  const now = new Date().toISOString(), recent = new Date(Date.now() - 48 * 3600_000).toISOString();
+  const { results } = await env.DB.prepare(
+    `SELECT q.*, c.name AS circle_name,
+       (SELECT COUNT(*) FROM moment_photos WHERE plan_id = q.id) AS photos,
+       (SELECT media_id FROM moment_photos WHERE plan_id = q.id ORDER BY created_at LIMIT 1) AS first
+     FROM (${PLAN_WITH_COUNTS} WHERE p.opens_at <= ?2 AND p.reveals_at > ?3
+       AND p.circle_id IN (SELECT circle_id FROM circle_members WHERE user_id = ?1)) q
+     JOIN circles c ON c.id = q.circle_id ORDER BY q.reveals_at DESC LIMIT 10`
+  ).bind(userId, now, recent).all<MomentPlan & { circle_name: string; photos: number; first: string | null }>();
+  const live = results.map(row => ({ row, phase: phaseOf(row) }))
+    .filter(({ row, phase }) => phase === 'open' || (phase === 'revealed' && row.photos > 0));
+  return json(await Promise.all(live.map(async ({ row, phase }) => ({
+    id: row.id, title: row.title, circleName: row.circle_name, phase, photoCount: row.photos, revealsAt: row.reveals_at,
+    coverUri: phase === 'revealed' && row.first ? await mediaUrl(row.first, origin, env) : undefined,
+  }))));
+}
+
+// Runs every few minutes: tells each circle when its camera opens and when its photos come out.
+async function announceMoments(env: Env): Promise<void> {
+  const now = new Date().toISOString();
+  const { results } = await env.DB.prepare(
+    `${PLAN_WITH_COUNTS} WHERE (p.announced = 0 AND p.opens_at <= ?1) OR (p.announced = 1 AND p.reveals_at <= ?1) LIMIT 100`
+  ).bind(now).all<MomentPlan>();
+  for (const plan of results) {
+    const phase = phaseOf(plan);
+    if (phase === 'waiting') continue; // not enough people yet, and it is still the day
+    const photos = await env.DB.prepare('SELECT COUNT(*) AS n FROM moment_photos WHERE plan_id = ?').bind(plan.id).first<{ n: number }>();
+    // Claim it first, so two overlapping runs can never announce twice.
+    const claimed = await env.DB.prepare('UPDATE plans SET announced = ?1 WHERE id = ?2 AND announced < ?1')
+      .bind(phase === 'open' ? 1 : 2, plan.id).run();
+    if (!claimed.meta.changes || phase === 'missed' || (phase === 'revealed' && !photos?.n)) continue;
+    const sender = plan.created_by && await isCircleMember(plan.circle_id, plan.created_by, env) ? plan.created_by
+      : (await env.DB.prepare('SELECT user_id FROM circle_members WHERE circle_id = ? ORDER BY joined_at LIMIT 1').bind(plan.circle_id).first<{ user_id: string }>())?.user_id;
+    if (!sender) continue;
+    const text = phase === 'open' ? `The camera is open for ${plan.title}` : `The photos from ${plan.title} are out`;
+    const id = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO messages (id, circle_id, sender_id, type, text, plan_id, seq) SELECT ?, ?, ?, 'moment', ?, ?, COALESCE(MAX(seq), 0) + 1 FROM messages`
+    ).bind(id, plan.circle_id, sender, text, plan.id).run();
+    const row = await env.DB.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).bind(id).first<MessageRow>();
+    if (row) await room(plan.circle_id, env).broadcast(JSON.stringify({ event: 'message', message: await mapMessage(row, '', env) })).catch(() => {});
+    const circle = await env.DB.prepare('SELECT name FROM circles WHERE id = ?').bind(plan.circle_id).first<{ name: string }>();
+    await notifyCircleMembers(env, plan.circle_id, '', circle?.name ?? 'My Circles', text);
+  }
 }
 
 async function rsvpPlan(request: Request, planId: string, userId: string, env: Env): Promise<Response> {
@@ -1155,7 +1341,7 @@ async function getMedia(id: string, userId: string | null, url: URL, env: Env): 
 
   const allowed = await mediaLinkIsValid(id, url, env)
     || (userId !== null && (media.owner_user_id === userId
-      || (media.circle_id !== null && await isCircleMember(media.circle_id, userId, env))));
+      || (media.circle_id !== null && await isCircleMember(media.circle_id, userId, env) && !await isSealed(id, env))));
   if (!allowed) return notFound();
 
   const object = await env.MEDIA.get(media.r2_key);
@@ -1181,6 +1367,10 @@ export default {
       return handle(new Request(full, request), { ...env, BASE_PATH: '/api' }, ctx);
     }
     return handle(request, env, ctx);
+  },
+
+  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    await announceMoments(env);
   },
 };
 
@@ -1248,6 +1438,16 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     if (method === 'POST' && answerMatch)                 return await answerInvite(answerMatch[1], answerMatch[2], userId, env);
 
     // Messages
+    const reactMatch = path.match(/^\/messages\/([^/]+)\/reaction$/);
+    if (method === 'POST' && reactMatch)                  return await react(request, reactMatch[1], userId, env);
+    const momentMatch = path.match(/^\/plans\/([^/]+)\/(moment|photos)$/);
+    if (momentMatch && method === 'GET' && momentMatch[2] === 'moment')   return await getMoment(momentMatch[1], userId, url.origin, env);
+    if (momentMatch && method === 'POST' && momentMatch[2] === 'photos')  return await addMomentPhoto(request, momentMatch[1], userId, env);
+    const photoMatch = path.match(/^\/moment-photos\/([^/]+)(\/like)?$/);
+    if (photoMatch && (photoMatch[2] ? method === 'POST' : method === 'DELETE')) return await momentPhotoAction(request, photoMatch[1], userId, env);
+    if (method === 'GET' && path === '/moments/active')   return await activeMoments(userId, url.origin, env);
+    const planMatch = path.match(/^\/plans\/([^/]+)$/);
+    if (planMatch && method === 'DELETE')                 return await deletePlan(planMatch[1], userId, env);
     const messageMatch = path.match(/^\/messages\/([^/]+)$/);
     if (method === 'DELETE' && messageMatch)              return await deleteMessage(messageMatch[1], userId, env);
 
@@ -1282,8 +1482,8 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     }
     if (circPlanMatch) {
       const cid = circPlanMatch[1];
-      if (method === 'GET')  return await listPlans(cid, userId, env);
-      if (method === 'POST') return await createPlan(request, cid, userId, env);
+      if (method === 'GET')  return await listPlans(cid, userId, url.origin, env);
+      if (method === 'POST') return await createPlan(request, cid, userId, env, ctx);
     }
     if (circMemberMatch) {
       const cid = circMemberMatch[1];

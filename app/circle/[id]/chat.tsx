@@ -2,18 +2,20 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { Action, ActionMenu, Backdrop, Button, Cluster, glass, Face, goBack, IconButton, T } from '../../../components/ui';
 import VoiceNote, { clock } from '../../../components/VoiceNote';
 import { Font, Ink } from '../../../constants/theme';
 import { useAuth } from '../../../contexts/AuthContext';
-import { uploadMedia } from '../../../data/api';
+import { AuthUser, getCircleDetails, uploadMedia } from '../../../data/api';
 import { useCircles } from '../../../hooks/useCircles';
 import { ChatMessage, useMessages } from '../../../hooks/useMessages';
 import { useSafety } from '../../../hooks/useSafety';
 import { useToast } from '../../../providers/ToastProvider';
 
+const QUICK = ['❤️', '😂', '🔥', '😮', '😢', '👍'];
 const EMOJI = ['😂', '❤️', '🔥', '😭', '🙏', '👏', '😍', '🎉', '💯', '👀', '🤝', '😅', '🥳', '😎', '🙌', '💀', '🤔', '👍'];
 
 type Row = ChatMessage & { starts: boolean; ends: boolean; day?: string };
@@ -29,7 +31,7 @@ function dayName(iso: string) {
 // Messages sent together read as one. The time shows once per stretch of talking; tap a message for its own.
 function group(messages: ChatMessage[]): Row[] {
   const near = (a?: ChatMessage, b?: ChatMessage) => Boolean(a && b && a.senderId === b.senderId
-    && Math.abs(+new Date(a.timestamp) - +new Date(b.timestamp)) < 5 * 60000
+    && a.type !== 'moment' && b.type !== 'moment' && Math.abs(+new Date(a.timestamp) - +new Date(b.timestamp)) < 5 * 60000
     && new Date(a.timestamp).toDateString() === new Date(b.timestamp).toDateString());
   return messages.map((m, i) => ({
     ...m,
@@ -41,9 +43,27 @@ function group(messages: ChatMessage[]): Row[] {
   }));
 }
 
-function Bubble({ m, own, onHold, onPhoto }: { m: Row; own: boolean; onHold?: () => void; onPhoto: (url: string) => void }) {
+const quoted = (r: { type: string; text?: string }) => (r.type === 'deleted' ? 'Message deleted' : r.type === 'memory' ? 'Photo' : r.type === 'voice' ? 'Voice note' : r.text ?? '');
+
+function Bubble({ m, own, me, onHold, onPhoto, onReact }: { m: Row; own: boolean; me?: string; onHold?: () => void; onPhoto: (url: string) => void; onReact: (emoji: string | null) => void }) {
   const [showTime, setShowTime] = useState(false);
   const front = own ? Ink.white : Ink.text;
+  if (m.type === 'moment') {
+    const out = m.text?.startsWith('The photos');
+    return (
+      <View>
+        {m.day && <T as="small" color={Ink.soft} style={s.day}>{m.day}</T>}
+        <Pressable accessibilityRole="button" accessibilityLabel={m.text} onPress={() => m.planId && router.push(`/moment/${m.planId}`)} style={({ pressed }) => [s.moment, glass, pressed && { opacity: 0.8 }]}>
+          <View style={s.momentIcon}><Ionicons name={out ? 'images' : 'camera'} size={22} color={Ink.white} /></View>
+          <View style={{ flex: 1 }}>
+            <T as="label">{m.text}</T>
+            <T as="small" color={Ink.soft}>{out ? 'Tap to watch it together' : 'Everyone going can add photos'}</T>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={Ink.soft} />
+        </Pressable>
+      </View>
+    );
+  }
   let content;
   if (m.type === 'deleted') {
     content = <View style={s.gone}><T as="small" color={Ink.soft}>{own ? 'You deleted this message' : 'This message was deleted'}</T></View>;
@@ -56,6 +76,12 @@ function Bubble({ m, own, onHold, onPhoto }: { m: Row; own: boolean; onHold?: ()
   } else {
     content = (
       <Pressable onLongPress={onHold} onPress={() => setShowTime(!showTime)} style={[s.bubble, own ? { backgroundColor: Ink.text } : glass]}>
+        {m.replyTo && (
+          <View style={[s.quote, { borderLeftColor: own ? '#8D8896' : Ink.soft }]}>
+            <T as="small" color={front} style={{ fontFamily: Font.strong }}>{m.replyTo.name.split(' ')[0]}</T>
+            <T as="small" color={own ? '#55505F' : Ink.soft} numberOfLines={2}>{quoted(m.replyTo)}</T>
+          </View>
+        )}
         {m.type === 'voice'
           ? <VoiceNote url={m.mediaUrl} durationMs={Number(m.voiceDuration) || 0} color={front} track={own ? '#D5D3DA' : 'rgba(255,255,255,0.3)'} />
           : <T color={front}>{m.text}</T>}
@@ -72,6 +98,20 @@ function Bubble({ m, own, onHold, onPhoto }: { m: Row; own: boolean; onHold?: ()
         <View style={{ maxWidth: '76%', alignItems: own ? 'flex-end' : 'flex-start', gap: 4 }}>
           {!own && m.starts && <T as="small" color={Ink.soft} style={{ fontSize: 13, marginLeft: 14 }}>{m.senderName.split(' ')[0]}</T>}
           {content}
+          {m.reactions.length > 0 && (
+            <View style={[s.reactions, own && { justifyContent: 'flex-end' }]}>
+              {m.reactions.map((r) => {
+                const mine = Boolean(me && r.userIds.includes(me));
+                return (
+                  <Pressable key={r.emoji} accessibilityRole="button" accessibilityLabel={`${r.emoji} ${r.userIds.length}${mine ? ', yours' : ''}`} hitSlop={8}
+                    onPress={() => onReact(mine ? null : r.emoji)} style={[s.reaction, mine && { borderColor: Ink.text }]}>
+                    <T style={{ fontSize: 14, lineHeight: 19 }}>{r.emoji}</T>
+                    {r.userIds.length > 1 && <T as="small" style={{ fontSize: 13 }}>{r.userIds.length}</T>}
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
           {showTime && <T as="small" color={Ink.soft} style={{ fontSize: 13, marginHorizontal: 12 }}>{time(m.timestamp)}</T>}
         </View>
       </View>
@@ -83,7 +123,7 @@ export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const { circles } = useCircles();
-  const { messages, isLoading, error, sendMessage, removeMessage, hideSender } = useMessages(id);
+  const { messages, isLoading, error, sendMessage, removeMessage, hideSender, typing, sayTyping, react } = useMessages(id);
   const toast = useToast();
   const { actionsFor, safety } = useSafety(id, hideSender);
   const insets = useSafeAreaInsets();
@@ -94,6 +134,11 @@ export default function ChatScreen() {
   const [sending, setSending] = useState(false);
   const [emoji, setEmoji] = useState(false);
   const [held, setHeld] = useState<ChatMessage | null>(null);
+  const [replying, setReplying] = useState<ChatMessage | null>(null);
+  const input = useRef<TextInput>(null);
+  const [people, setPeople] = useState<AuthUser[]>([]);
+  useEffect(() => { getCircleDetails(id).then((c) => setPeople(c.members)).catch(() => {}); }, [id]);
+  const typers = typing.map((uid) => people.find((p) => p.id === uid)?.name.split(' ')[0]).filter(Boolean);
   const [photo, setPhoto] = useState<string | null>(null);
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -109,12 +154,15 @@ export default function ChatScreen() {
   async function send() {
     const words = text.trim();
     if (!words || sending) return;
+    const answering = replying;
     setText('');
+    setReplying(null);
     setSending(true);
     try {
-      await sendMessage(words);
+      await sendMessage(words, 'text', undefined, undefined, undefined, answering?.id);
     } catch {
       setText((now) => now || words); // give the words back
+      setReplying(answering);
       toast.show('Not sent. Check your connection and try again.', 'error');
     } finally {
       setSending(false);
@@ -173,12 +221,18 @@ export default function ChatScreen() {
   }
 
   const mine = held?.senderId === user?.id;
+  async function reactHeld(target: ChatMessage, emoji: string | null) {
+    setHeld(null);
+    try { await react(target.id, emoji); }
+    catch (e: any) { toast.show(e?.message ?? 'Could not react. Try again.', 'error'); }
+  }
   const menu: Action[] | null = held && [
+    { label: 'Reply', icon: 'arrow-undo-outline', onPress: () => { setReplying(held); setTimeout(() => input.current?.focus(), 250); } },
     ...(mine || circle?.isOwner ? [{ label: 'Delete for everyone', icon: 'trash-outline' as const, danger: true, onPress: () => removeHeld(held) }] : []),
     ...(mine ? [] : actionsFor({ userId: held.senderId, name: held.senderName.split(' ')[0], messageId: held.id })),
   ];
 
-  const people = `${circle?.memberCount ?? ''} ${circle?.memberCount === 1 ? 'person' : 'people'}`;
+  const count = `${circle?.memberCount ?? ''} ${circle?.memberCount === 1 ? 'person' : 'people'}`;
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: Ink.white }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <Backdrop circle={circle ?? {}} dim={0.42} />
@@ -188,7 +242,7 @@ export default function ChatScreen() {
           <Cluster faces={circle?.faces} size={44} edge="rgba(255,255,255,0.85)" />
           <View style={{ flex: 1 }}>
             <T as="label" numberOfLines={1} style={{ fontSize: 17 }}>{circle?.name ?? ''}</T>
-            <T as="small" color={Ink.soft} style={{ fontSize: 13 }}>{circle ? people : ''}</T>
+            <T as="small" color={Ink.soft} style={{ fontSize: 13 }}>{typers.length ? `${typers.slice(0, 2).join(' and ')} ${typers.length === 1 ? 'is' : 'are'} typing…` : circle ? count : ''}</T>
           </View>
         </Pressable>
         <IconButton icon="calendar-outline" label="Plans" back={Ink.glass} size={21} onPress={() => router.push(`/circle/${id}/detail`)} />
@@ -203,8 +257,8 @@ export default function ChatScreen() {
           </View>
         ) : (
           <FlatList inverted data={rows} keyExtractor={(m) => m.id} contentContainerStyle={s.list} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-            renderItem={({ item }) => <Bubble m={item} own={item.senderId === user?.id} onPhoto={setPhoto}
-              onHold={item.type !== 'deleted' ? () => setHeld(item) : undefined} />} />
+            renderItem={({ item }) => <Bubble m={item} own={item.senderId === user?.id} me={user?.id} onReact={(emoji) => reactHeld(item, emoji)} onPhoto={setPhoto}
+              onHold={item.type !== 'deleted' && item.type !== 'moment' ? () => setHeld(item) : undefined} />} />
         )}
       </View>
 
@@ -217,6 +271,15 @@ export default function ChatScreen() {
           </View>
         ) : (
           <>
+            {replying && (
+              <View style={[s.tools, { alignItems: 'center', paddingLeft: 14, paddingBottom: 6 }]}>
+                <View style={[s.quote, { flex: 1, borderLeftColor: Ink.text, marginBottom: 0 }]}>
+                  <T as="small" style={{ fontFamily: Font.strong }}>Replying to {replying.senderId === user?.id ? 'yourself' : replying.senderName.split(' ')[0]}</T>
+                  <T as="small" color={Ink.soft} numberOfLines={1}>{quoted(replying)}</T>
+                </View>
+                <IconButton icon="close" label="Cancel reply" size={20} onPress={() => setReplying(null)} />
+              </View>
+            )}
             {emoji && (
               <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
                 {EMOJI.map((e) => <Pressable key={e} accessibilityRole="button" onPress={() => setText((now) => now + e)} style={s.emoji}><T style={{ fontSize: 26, lineHeight: 32 }}>{e}</T></Pressable>)}
@@ -225,7 +288,7 @@ export default function ChatScreen() {
             <View style={s.tools}>
               <IconButton icon="image-outline" label="Send a photo" onPress={sendPhoto} disabled={sending} />
               <View style={[s.box, glass]}>
-                <TextInput accessibilityLabel="Message" value={text} onChangeText={setText} multiline placeholder="Message" placeholderTextColor={Ink.soft}
+                <TextInput ref={input} accessibilityLabel="Message" value={text} onChangeText={(next) => { setText(next); if (next) sayTyping(); }} multiline placeholder="Message" placeholderTextColor={Ink.soft}
                   style={s.input}
                   onKeyPress={(e: any) => { // On a computer, Enter sends and Shift+Enter adds a line
                     if (Platform.OS === 'web' && e.nativeEvent.key === 'Enter' && !e.nativeEvent.shiftKey) { e.preventDefault(); send(); }
@@ -240,7 +303,14 @@ export default function ChatScreen() {
         )}
       </View>
 
-      <ActionMenu title={held?.text || (held?.type === 'voice' ? 'Voice note' : 'Photo')} actions={menu} onClose={() => setHeld(null)} />
+      <ActionMenu title={held?.text || (held?.type === 'voice' ? 'Voice note' : 'Photo')} actions={menu} onClose={() => setHeld(null)} top={held && (
+        <View style={s.quick}>
+          {QUICK.map((q) => {
+            const mine = Boolean(user && held.reactions.find((r) => r.emoji === q)?.userIds.includes(user.id));
+            return <Pressable key={q} accessibilityRole="button" accessibilityLabel={`React ${q}`} onPress={() => reactHeld(held, mine ? null : q)} style={[s.quickOne, mine && { backgroundColor: Ink.glass }]}><T style={{ fontSize: 27, lineHeight: 34 }}>{q}</T></Pressable>;
+          })}
+        </View>
+      )} />
       {safety}
 
       <Modal visible={Boolean(photo)} transparent animationType="fade" onRequestClose={() => setPhoto(null)}>
@@ -260,6 +330,13 @@ const s = StyleSheet.create({
   day: { alignSelf: 'center', marginTop: 22, fontSize: 13 },
   line: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
   bubble: { borderRadius: 20, paddingHorizontal: 15, paddingVertical: 9 },
+  quote: { borderLeftWidth: 3, paddingLeft: 9, marginBottom: 7, marginTop: 2 },
+  reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 2 },
+  reaction: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: 8, borderRadius: 14, backgroundColor: 'rgba(29,27,33,0.85)', borderWidth: 1, borderColor: Ink.glassEdge },
+  quick: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, paddingBottom: 8 },
+  quickOne: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  moment: { flexDirection: 'row', alignItems: 'center', gap: 13, borderRadius: 26, padding: 13, marginTop: 16, marginHorizontal: 6 },
+  momentIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: Ink.text, alignItems: 'center', justifyContent: 'center' },
   photo: { width: 236, height: 236, borderRadius: 20, backgroundColor: Ink.wash },
   gone: { borderWidth: 1, borderColor: Ink.glassEdge, borderRadius: 20, paddingHorizontal: 15, paddingVertical: 9 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 32 },

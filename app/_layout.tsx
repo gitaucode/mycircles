@@ -27,6 +27,7 @@ export default function RootLayout() {
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Ink.white } }}>
               <Stack.Screen name="circle/[id]/chat" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="circle/[id]/detail" options={{ animation: 'slide_from_right' }} />
+              <Stack.Screen name="moment/[id]" options={{ animation: 'fade' }} />
               <Stack.Screen name="modal/create-circle" options={modal} />
               <Stack.Screen name="modal/join-circle" options={modal} />
               <Stack.Screen name="modal/edit-profile" options={modal} />

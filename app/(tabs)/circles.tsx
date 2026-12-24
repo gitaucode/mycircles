@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Backdrop, Button, Cluster, Cover, Face, glass, IconButton, T } from '../../components/ui';
+import ActiveMoments from '../../components/ActiveMoments';
 import PendingInvites from '../../components/PendingInvites';
 import { Font, Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
@@ -92,6 +93,7 @@ export default function CirclesScreen() {
         </View>
         <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} tintColor={Ink.text} />}>
           <PendingInvites onAccepted={refresh} />
+          <ActiveMoments />
           {!none && query === null && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={cardWidth + GAP} scrollEventThrottle={32}
               onScroll={(e) => setAt(Math.max(0, Math.min(circles.length - 1, Math.round(e.nativeEvent.contentOffset.x / (cardWidth + GAP)))))}

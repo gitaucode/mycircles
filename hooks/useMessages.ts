@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChatMessage, deleteMessage, getBlocks, getMessages, getSocketTicket, markRead, postMessage } from '../data/api';
+import { ChatMessage, reactTo, deleteMessage, getBlocks, getMessages, getSocketTicket, markRead, postMessage } from '../data/api';
 
 export type { ChatMessage };
 
@@ -20,7 +20,7 @@ function merge(current: ChatMessage[], incoming: ChatMessage[]) {
 }
 
 const asDeleted = (m: ChatMessage): ChatMessage => ({
-  ...m, type: 'deleted', text: undefined, mediaId: undefined, mediaUrl: undefined, memoryCaption: undefined,
+  ...m, type: 'deleted', text: undefined, mediaId: undefined, mediaUrl: undefined, memoryCaption: undefined, replyTo: undefined, reactions: [],
 });
 
 export function useMessages(circleId: string) {
@@ -30,6 +30,8 @@ export function useMessages(circleId: string) {
   // Highest seq loaded without a gap. Only fetches move it, never a send or a socket event,
   // so another person's message can never be skipped.
   const cursor = useRef(0);
+  const live = useRef<WebSocket | null>(null);
+  const [typing, setTyping] = useState<Record<string, number>>({}); // user id: when it stops showing
   // The server leaves blocked people out of history. Live messages reach everyone, so filter those here.
   const blocked = useRef(new Set<string>());
 
@@ -92,6 +94,7 @@ export function useMessages(circleId: string) {
         socket = new WebSocket(
           `${API_URL!.replace(/^http/, 'ws')}/circles/${circleId}/socket?ticket=${encodeURIComponent(ticket)}`,
         );
+        live.current = socket;
         socket.onopen = () => {
           connected = true;
           failures = 0;
@@ -102,6 +105,9 @@ export function useMessages(circleId: string) {
           try {
             const data = JSON.parse(String(event.data));
             if (data.event === 'message' && !blocked.current.has(data.message.senderId)) setMessages((prev) => merge(prev, [data.message]));
+            if (data.event === 'reactions') setMessages((prev) => prev.map((m) => (m.id === data.id ? { ...m, reactions: data.reactions } : m)));
+            if (data.event === 'typing' && !blocked.current.has(data.userId)) setTyping((prev) => ({ ...prev, [data.userId]: Date.now() + 4000 }));
+            if (data.event === 'message') setTyping(({ [data.message.senderId]: _done, ...rest }) => rest);
             if (data.event === 'deleted') {
               setMessages((prev) => prev.map((m) => (m.id === data.id ? asDeleted(m) : m)));
             }
@@ -141,8 +147,8 @@ export function useMessages(circleId: string) {
 
   // Throws when it fails, so the screen can keep what the person typed.
   const sendMessage = useCallback(
-    async (text: string, type: string = 'text', memoryCaption?: string, mediaId?: string, voiceDuration?: string) => {
-      const message = await postMessage(circleId, { type, text, memoryCaption, mediaId, voiceDuration });
+    async (text: string, type: string = 'text', memoryCaption?: string, mediaId?: string, voiceDuration?: string, replyTo?: string) => {
+      const message = await postMessage(circleId, { type, text, memoryCaption, mediaId, voiceDuration, replyTo });
       setMessages((prev) => merge(prev, [message]));
     },
     [circleId],
@@ -153,10 +159,30 @@ export function useMessages(circleId: string) {
     setMessages((prev) => prev.map((m) => (m.id === id ? asDeleted(m) : m)));
   }, []);
 
+  // Names fall away on their own when someone stops typing.
+  useEffect(() => {
+    const times = Object.values(typing);
+    if (times.length === 0) return;
+    const timer = setTimeout(() => setTyping((prev) => Object.fromEntries(Object.entries(prev).filter(([, until]) => until > Date.now()))),
+      Math.max(50, Math.min(...times) - Date.now() + 20));
+    return () => clearTimeout(timer);
+  }, [typing]);
+  const lastTyped = useRef(0);
+  const sayTyping = useCallback(() => {
+    if (Date.now() - lastTyped.current < 2500 || live.current?.readyState !== 1) return;
+    lastTyped.current = Date.now();
+    live.current.send('typing');
+  }, []);
+
+  const react = useCallback(async (id: string, emoji: string | null) => {
+    const { reactions } = await reactTo(id, emoji);
+    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, reactions } : m)));
+  }, []);
+
   const hideSender = useCallback((senderId: string) => {
     blocked.current.add(senderId);
     setMessages((prev) => prev.filter((m) => m.senderId !== senderId));
   }, []);
 
-  return { hideSender, messages, isLoading, error, sendMessage, removeMessage };
+  return { typing: Object.keys(typing), sayTyping, react, hideSender, messages, isLoading, error, sendMessage, removeMessage };
 }

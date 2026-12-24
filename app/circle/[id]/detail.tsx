@@ -8,11 +8,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { Action, ActionMenu, Backdrop, Button, Confirm, Cover, glass, Face, Field, goBack, IconButton, T } from '../../../components/ui';
 import { Ink } from '../../../constants/theme';
 import {
-  addCircleMember, AuthUser, Member, removeMember, CircleDetails, createPlan, deleteCircle, getCircleDetails, getCirclePlans, getPlanRsvps,
-  inviteLinkFor, setCircleCover, Plan, PlanRsvp, rsvpPlan, searchUsers,
+  addCircleMember, AuthUser, Member, removeMember, CircleDetails, deleteCircle, getCircleDetails,
+  inviteLinkFor, setCircleCover, searchUsers,
 } from '../../../data/api';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useCircles } from '../../../hooks/useCircles';
+import Plans from '../../../components/Plans';
 import { useSafety } from '../../../hooks/useSafety';
 import { useToast } from '../../../providers/ToastProvider';
 
@@ -24,7 +25,7 @@ export default function CircleScreen() {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const toast = useToast();
-  const [tab, setTab] = useState(startTab === 'People' ? 'People' : 'Plans');
+  const [tab, setTab] = useState(startTab === 'People' || startTab === 'Moments' ? startTab : 'Plans');
   const [details, setDetails] = useState<CircleDetails | null>(null);
   const [failed, setFailed] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -111,7 +112,7 @@ export default function CircleScreen() {
           </View>
         </View>
         <View style={[s.tabs, glass]}>
-          {['Plans', 'People'].map((name) => (
+          {['Plans', 'Moments', 'People'].map((name) => (
             <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected: tab === name }} onPress={() => setTab(name)}
               style={[s.tab, tab === name && { backgroundColor: Ink.text }]}>
               <T as="label" color={tab === name ? Ink.white : Ink.text}>{name}</T>
@@ -119,7 +120,7 @@ export default function CircleScreen() {
           ))}
         </View>
         <View style={s.body}>
-          {tab === 'Plans' ? <Plans id={id} /> : (
+          {tab !== 'People' ? <Plans id={id} view={tab === 'Moments' ? 'moments' : 'plans'} isOwner={owner} /> : (
             <>
               {me && (
                 <Pressable accessibilityRole="button" accessibilityLabel="Change who you are here" onPress={() => router.push({ pathname: '/modal/circle-profile', params: { id } })}
@@ -231,116 +232,13 @@ function Invite({ id, name, token, memberIds }: { id: string; name: string; toke
   );
 }
 
-function Plans({ id }: { id: string }) {
-  const { user } = useAuth();
-  const toast = useToast();
-  const [plans, setPlans] = useState<Plan[] | null>(null);
-  const [rsvps, setRsvps] = useState<Record<string, PlanRsvp[]>>({});
-  const [failed, setFailed] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState({ title: '', date: '', time: '', location: '' });
-  const [busy, setBusy] = useState('');
-  const set = (key: keyof typeof draft) => (value: string) => setDraft((d) => ({ ...d, [key]: value }));
-
-  const load = useCallback(async () => {
-    try {
-      const list = await getCirclePlans(id);
-      const answers = await Promise.all(list.map((p) => getPlanRsvps(p.id).catch(() => [])));
-      setRsvps(Object.fromEntries(list.map((p, i) => [p.id, answers[i]])));
-      setPlans([...list].reverse());
-      setFailed(false);
-    } catch { setFailed(true); }
-  }, [id]);
-  useEffect(() => { load(); }, [load]);
-
-  async function add() {
-    setBusy('new');
-    try {
-      await createPlan(id, draft);
-      setDraft({ title: '', date: '', time: '', location: '' });
-      setAdding(false);
-      await load();
-    } catch (e: any) {
-      toast.show(e?.message ?? 'Plan not saved. Try again.', 'error');
-    } finally { setBusy(''); }
-  }
-  async function answer(plan: Plan, status: 'in' | 'out' | 'maybe') {
-    setBusy(plan.id);
-    try { await rsvpPlan(plan.id, status); await load(); }
-    catch (e: any) { toast.show(e?.message ?? 'Answer not saved. Try again.', 'error'); }
-    finally { setBusy(''); }
-  }
-
-  if (failed) return <Button label="Could not load plans. Try again" kind="glass" onPress={load} />;
-  if (!plans) return <ActivityIndicator color={Ink.text} style={{ marginTop: 30 }} />;
-  return (
-    <>
-      {adding ? (
-        <View style={[s.card, glass]}>
-          <Field label="What's the plan?" value={draft.title} onChangeText={set('title')} placeholder="Nyama choma" autoFocus maxLength={80} />
-          <Field label="Day" value={draft.date} onChangeText={set('date')} placeholder="Saturday 2 January" maxLength={40} />
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flex: 2 }}><Field label="Time" value={draft.time} onChangeText={set('time')} placeholder="3pm" maxLength={20} /></View>
-            <View style={{ flex: 3 }}><Field label="Place" value={draft.location} onChangeText={set('location')} placeholder="Kenyatta Market" maxLength={60} /></View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button label="Cancel" kind="glass" onPress={() => setAdding(false)} style={{ flex: 1}} />
-            <Button label="Add plan" busy={busy === 'new'} disabled={!draft.title.trim() || !draft.date.trim()} onPress={add} style={{ flex: 1 }} />
-          </View>
-        </View>
-      ) : <Button label="New plan" icon="add" onPress={() => setAdding(true)} />}
-
-      {plans.length === 0 && !adding && (
-        <View style={{ alignItems: 'center', gap: 6, padding: 20 }}>
-          <T as="heading">Nothing planned yet</T>
-          <T color={Ink.soft} style={{ textAlign: 'center' }}>Add a plan and everyone can say if they're in.</T>
-        </View>
-      )}
-      {plans.map((plan) => {
-        const all = rsvps[plan.id] ?? [];
-        // Whoever made the plan counts as in, even before they tap anything.
-        const mine = all.find((r) => r.user_id === user?.id)?.status ?? (user && plan.memberIds.includes(user.id) ? 'in' : undefined);
-        const going = all.filter((r) => r.status === 'in');
-        const count = plan.memberIds.filter(Boolean).length;
-        return (
-          <View key={plan.id} style={[s.card, glass]}>
-            <View style={{ gap: 3 }}>
-              <T as="heading">{plan.title}</T>
-              <T as="label">{[plan.date, plan.time].filter(Boolean).join(', ')}</T>
-              {plan.location ? <T color={Ink.soft}>{plan.location}</T> : null}
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              {going.slice(0, 5).map((r, i) => <View key={r.user_id} style={{ marginLeft: i ? -8 : 0 }}><Face face={{ initials: r.initials, gradientIndex: r.gradient_index, avatarId: r.avatar_id ?? undefined, photoUri: r.photoUri }} size={32} edge={Ink.white} /></View>)}
-              <T as="small" color={Ink.soft} style={{ marginLeft: going.length ? 8 : 0 }}>{count === 0 ? 'Nobody is in yet' : `${count} in`}</T>
-            </View>
-            <View style={[s.answers, glass]}>
-              {([['in', 'Going', 'checkmark-circle'], ['out', 'Not going', 'close-circle'], ['maybe', 'Maybe', 'help-circle']] as const).map(([value, label, icon]) => {
-                const on = mine === value;
-                return (
-                  <Pressable key={value} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: on }} disabled={busy === plan.id}
-                    onPress={() => answer(plan, value)} style={[s.answer, on && { backgroundColor: Ink.text }]}>
-                    <Ionicons name={icon} size={18} color={on ? (value === 'in' ? '#178A45' : Ink.white) : Ink.soft} />
-                    <T as="label" color={on ? (value === 'in' ? '#157A3E' : Ink.white) : Ink.text} style={{ fontSize: 14 }}>{label}</T>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        );
-      })}
-    </>
-  );
-}
-
 const s = StyleSheet.create({
   heroBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 14 },
   heroWords: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', gap: 4, paddingHorizontal: 24, paddingBottom: 20 },
   tabs: { flexDirection: 'row', alignSelf: 'center', borderRadius: 27, padding: 4 },
-  tab: { minHeight: 44, minWidth: 128, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  tab: { minHeight: 44, minWidth: 104, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   body: { padding: 16, gap: 14, width: '100%', maxWidth: 600, alignSelf: 'center' },
   card: { gap: 14, borderRadius: 30, padding: 18 },
   me: { flexDirection: 'row', alignItems: 'center' },
   person: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
-  answers: { flexDirection: 'row', borderRadius: 30, padding: 4 },
-  answer: { flex: 1, minHeight: 54, borderRadius: 26, alignItems: 'center', justifyContent: 'center', gap: 1 },
 });

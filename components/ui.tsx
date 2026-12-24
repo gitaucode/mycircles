@@ -180,13 +180,14 @@ export function Confirm({ open, title, text, action, onYes, onNo, busy }: {
 export type Action = { label: string; icon: keyof typeof Ionicons.glyphMap; danger?: boolean; onPress: () => void };
 
 // A short list of things you can do with one message or one person.
-export function ActionMenu({ title, actions, onClose }: { title: string; actions: Action[] | null; onClose: () => void }) {
+export function ActionMenu({ title, actions, onClose, top }: { title: string; actions: Action[] | null; onClose: () => void; top?: ReactNode }) {
   return (
     <Modal visible={Boolean(actions)} transparent animationType="fade" onRequestClose={onClose}>
       <View style={[s.veil, { justifyContent: 'flex-end' }]}>
         <Pressable accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={[s.confirm, { gap: 2, paddingHorizontal: 12, maxWidth: 480 }]}>
           <T as="small" numberOfLines={1} style={{ paddingHorizontal: 12, paddingBottom: 6 }}>{title}</T>
+          {top}
           {actions?.map((action) => (
             <Pressable key={action.label} accessibilityRole="button" accessibilityLabel={action.label} onPress={() => { onClose(); action.onPress(); }}
               style={({ pressed }) => [s.action, pressed && { backgroundColor: Ink.glass }]}>

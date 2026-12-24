@@ -1,4 +1,4 @@
-import { Circle } from './mockData';
+import { Circle, Face } from './mockData';
 import { getAuthToken } from './authStorage';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
@@ -161,7 +161,19 @@ export type Plan = {
   tag: string;
   memberIds: string[];
   createdAt: string;
+  createdBy?: string;
+  startsAt?: string;
+  opensAt?: string;
+  revealsAt?: string;
+  needed: number;
+  phase: Phase;
+  photoCount: number;
+  myPhotoCount: number;
+  coverUri?: string;
 };
+
+// waiting: not the day yet, or too few people. open: the camera is on. revealed: photos are out.
+export type Phase = 'none' | 'waiting' | 'open' | 'revealed' | 'missed';
 
 export function getCirclePlans(circleId: string): Promise<Plan[]> {
   return request<Plan[]>(`/circles/${circleId}/plans`);
@@ -169,7 +181,7 @@ export function getCirclePlans(circleId: string): Promise<Plan[]> {
 
 export function createPlan(
   circleId: string,
-  input: { title: string; date: string; time?: string; location?: string; tag?: string },
+  input: { title: string; date: string; time?: string; location?: string; startsAt?: string; opensAt?: string; revealsAt?: string; needed?: number },
 ): Promise<{ id: string }> {
   return request<{ id: string }>(`/circles/${circleId}/plans`, {
     method: 'POST',
@@ -246,6 +258,8 @@ export function answerInvite(circleId: string, accept: boolean): Promise<{ ok: b
   return request<{ ok: boolean }>(`/invites/${circleId}/${accept ? 'accept' : 'decline'}`, { method: 'POST' });
 }
 
+export type Reaction = { emoji: string; userIds: string[] };
+
 export type ChatMessage = {
   id: string;
   seq: number;
@@ -256,12 +270,15 @@ export type ChatMessage = {
   senderGradient: number;
   senderAvatarId?: string;
   senderPhotoUri?: string;
-  type: 'text' | 'voice' | 'poll' | 'memory' | 'deleted';
+  type: 'text' | 'voice' | 'poll' | 'memory' | 'moment' | 'deleted';
   text?: string;
   voiceDuration?: string;
   memoryCaption?: string;
   mediaId?: string;
   mediaUrl?: string;
+  planId?: string;
+  replyTo?: { id: string; name: string; type: string; text?: string };
+  reactions: Reaction[];
   timestamp: string;
 };
 
@@ -271,7 +288,7 @@ export function getMessages(circleId: string, afterSeq?: number, limit = 50): Pr
 }
 
 export function postMessage(circleId: string, input: {
-  type: string; text?: string; memoryCaption?: string; mediaId?: string; voiceDuration?: string;
+  type: string; text?: string; memoryCaption?: string; mediaId?: string; voiceDuration?: string; replyTo?: string;
 }): Promise<ChatMessage> {
   return request<ChatMessage>(`/circles/${circleId}/messages`, { method: 'POST', body: JSON.stringify(input) });
 }
@@ -327,4 +344,29 @@ export function reportUser(input: { userId: string; circleId: string; messageId?
 }
 export function deleteAccount(password: string): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>('/users/me/delete', { method: 'POST', body: JSON.stringify({ password }) });
+}
+
+export function reactTo(messageId: string, emoji: string | null): Promise<{ reactions: Reaction[] }> {
+  return request<{ reactions: Reaction[] }>(`/messages/${messageId}/reaction`, { method: 'POST', body: JSON.stringify({ emoji }) });
+}
+export function deletePlan(id: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/plans/${id}`, { method: 'DELETE' });
+}
+
+export type MomentPhoto = { id: string; url: string; mine: boolean; userId: string; name: string; likes: number; liked: boolean; at: string; face: Face };
+export type Moment = {
+  id: string; circleId: string; circleName: string; title: string; phase: Phase; startsAt?: string; opensAt?: string; revealsAt?: string;
+  needed: number; going: number; photoCount: number; peopleCount: number; maxEach: number; photos: MomentPhoto[];
+};
+export type ActiveMoment = { id: string; title: string; circleName: string; phase: Phase; photoCount: number; revealsAt: string; coverUri?: string };
+
+export function getMoment(planId: string): Promise<Moment> { return request<Moment>(`/plans/${planId}/moment`); }
+export function getActiveMoments(): Promise<ActiveMoment[]> { return request<ActiveMoment[]>('/moments/active'); }
+export async function addMomentPhoto(planId: string, circleId: string, photoUri: string, mimeType?: string): Promise<void> {
+  const { id } = await uploadMedia(photoUri, mimeType, circleId);
+  await request(`/plans/${planId}/photos`, { method: 'POST', body: JSON.stringify({ mediaId: id }) });
+}
+export function removeMomentPhoto(id: string): Promise<{ ok: boolean }> { return request<{ ok: boolean }>(`/moment-photos/${id}`, { method: 'DELETE' }); }
+export function likeMomentPhoto(id: string, liked: boolean): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/moment-photos/${id}/like`, { method: 'POST', body: JSON.stringify({ liked }) });
 }

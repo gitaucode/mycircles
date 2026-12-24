@@ -26,8 +26,16 @@ export class CircleRoom extends DurableObject {
     }
   }
 
-  // Messages are sent through the API, so anything a client sends here is ignored.
-  async webSocketMessage(): Promise<void> {}
+  // Messages go through the API. The only thing a phone says here is "I am typing".
+  async webSocketMessage(from: WebSocket, data: string | ArrayBuffer): Promise<void> {
+    if (data !== 'typing') return;
+    const [userId] = this.ctx.getTags(from);
+    const event = JSON.stringify({ event: 'typing', userId });
+    for (const socket of this.ctx.getWebSockets()) {
+      if (this.ctx.getTags(socket)[0] === userId) continue;
+      try { socket.send(event); } catch { /* already closing */ }
+    }
+  }
   async webSocketClose(socket: WebSocket, code: number): Promise<void> {
     try { socket.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* closed */ }
   }

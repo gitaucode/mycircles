@@ -2,7 +2,7 @@ import React, { useEffect, useId, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { glass, IconButton, T } from './ui';
-import Player, { playsHere } from './Player';
+import Player, { playsHere, showsWhole } from './Player';
 import { Ink } from '../constants/theme';
 import { getLink, LinkInfo } from '../data/api';
 
@@ -32,7 +32,7 @@ function usePlaying(): [boolean, (on: boolean) => void] {
   return [on, (next) => { playing = next ? id : null; listeners.forEach((hear) => hear()); }];
 }
 
-// Nothing loads from TikTok or Spotify until someone taps play.
+// A small version that loads nothing until someone taps play. Used in lists of songs, and to save data.
 function Playable({ link, onHold, row, note }: { link: LinkInfo; onHold?: () => void; row?: boolean; note?: string }) {
   const [on, play] = usePlaying();
   const video = link.shape === 'tall' || link.shape === 'wide';
@@ -67,6 +67,21 @@ function Playable({ link, onHold, row, note }: { link: LinkInfo; onHold?: () => 
 
 export function SongRow({ link, note }: { link: LinkInfo; note: string }) { return <Playable link={link} note={note} row />; }
 
+// The real thing, straight away: videos play on mute while they are on screen, songs wait for a tap.
+function Whole({ link, onHold }: { link: LinkInfo; onHold?: () => void }) {
+  return (
+    <View>
+      <Player link={link} auto />
+      <View style={s.under}>
+        <Pressable accessibilityRole="link" onPress={() => openLink(link.url)} onLongPress={onHold} style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}>
+          <T as="small" color={Ink.soft} numberOfLines={1}>Open in {NAME[link.service]}</T>
+        </Pressable>
+        {onHold && <IconButton icon="ellipsis-horizontal" label="Reply or react" size={20} color={Ink.soft} onPress={onHold} />}
+      </View>
+    </View>
+  );
+}
+
 // A shared TikTok or song in the chat.
 export default function LinkCard({ url, onHold }: { url: string; onHold?: () => void }) {
   const [link, setLink] = useState<LinkInfo | null>(null);
@@ -79,7 +94,7 @@ export default function LinkCard({ url, onHold }: { url: string; onHold?: () => 
   }, [url]);
   return (
     <View style={[s.card, glass]}>
-      {link ? <Playable link={link} onHold={onHold} /> : (
+      {link ? (showsWhole ? <Whole link={link} onHold={onHold} /> : <Playable link={link} onHold={onHold} />) : (
         <Pressable accessibilityRole="link" onPress={() => openLink(url)} onLongPress={onHold} style={s.row}>
           <View style={s.art}><Ionicons name="link" size={22} color={Ink.text} /></View>
           <View style={{ flex: 1 }}>
@@ -93,7 +108,7 @@ export default function LinkCard({ url, onHold }: { url: string; onHold?: () => 
 }
 
 const s = StyleSheet.create({
-  card: { width: 268, maxWidth: '100%', borderRadius: 22, padding: 8 },
+  card: { width: 284, maxWidth: '100%', borderRadius: 22, padding: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   art: { width: 52, height: 52, borderRadius: 14, overflow: 'hidden', backgroundColor: Ink.wash, alignItems: 'center', justifyContent: 'center' },
   poster: { width: '100%', borderRadius: 14, overflow: 'hidden', backgroundColor: Ink.wash, alignItems: 'center', justifyContent: 'center' },

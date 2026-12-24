@@ -144,6 +144,7 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
   const [at, setAt] = useState(-1); // -1 is the title, photos.length is the end
   const [paused, setPaused] = useState(false);
   const [making, setMaking] = useState<number | null>(null);
+  const [video, setVideo] = useState<{ file: File; invite: string } | null>(null);
   const progress = useRef(new Animated.Value(0)).current;
   const value = useRef(0);
   useEffect(() => { const sub = progress.addListener(({ value: v }) => { value.current = v; }); return () => progress.removeListener(sub); }, [progress]);
@@ -167,7 +168,7 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
     flip(liked);
     try { await likeMomentPhoto(photo.id, liked); } catch { flip(!liked); }
   }
-  async function share() {
+  async function makeVideo() {
     const invite = await getCircleDetails(moment.circleId).then((c) => (c.inviteToken ? inviteLinkFor(c.inviteToken) : '')).catch(() => '');
     if (!canMakeVideo) {
       Share.share({ message: `${moment.title} with ${moment.circleName}. Join us on My Circles: ${invite}` }).catch(() => {});
@@ -177,17 +178,24 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
     try {
       const best = [...photos].sort((a, b) => b.likes - a.likes).slice(0, 12).sort((a, b) => a.at.localeCompare(b.at));
       const file = await makeStoryVideo({ title: moment.title, circle: moment.circleName, date: day(moment.startsAt), photos: best.map((p) => ({ url: p.url, name: p.name.split(' ')[0] })) }, setMaking);
-      const nav = navigator as any;
-      if (nav.canShare?.({ files: [file] })) await nav.share({ files: [file], text: invite ? `Join us on My Circles: ${invite}` : undefined });
-      else {
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(file); link.download = file.name; link.click();
-        toast.show('Video saved to your downloads', 'success');
-      }
-    } catch (e: any) {
-      if (e?.name === 'NotAllowedError') toast.show('Video ready. Tap share once more.', 'info');
-      else if (e?.name !== 'AbortError') toast.show('Could not make the video on this browser.', 'error');
-    } finally { setMaking(null); }
+      setVideo({ file, invite });
+    } catch { toast.show('Could not make the video on this browser.', 'error'); } finally { setMaking(null); }
+  }
+  function saveVideo() {
+    if (!video) return;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(video.file); link.download = video.file.name; link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    toast.show('Video saved to your downloads', 'success');
+  }
+  // Phones only open their share menu straight from a tap, and making the video takes longer than that lasts.
+  // So the finished video is kept, and sending it is its own tap with nothing to wait for first.
+  async function sendVideo() {
+    if (!video) return;
+    const nav = navigator as any;
+    if (!nav.canShare?.({ files: [video.file] })) { saveVideo(); return; }
+    try { await nav.share({ files: [video.file], text: video.invite ? `Join us on My Circles: ${video.invite}` : undefined }); }
+    catch (e: any) { if (e?.name !== 'AbortError') toast.show('Your phone would not share it. Save it, then send it from your gallery.', 'error'); }
   }
 
   const photo = at >= 0 && !ended ? photos[at] : null;
@@ -205,7 +213,15 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
             <T as="title" style={{ textAlign: 'center' }}>{moment.title}</T>
             <T color={Ink.soft} style={{ textAlign: 'center' }}>{photos.length} {photos.length === 1 ? 'photo' : 'photos'} from {people.length} {people.length === 1 ? 'person' : 'people'}, {day(moment.startsAt)}</T>
           </View>
-          <Button label={making === null ? (canMakeVideo ? 'Share as a video' : 'Share') : `Making your video, ${Math.round(making * 100)}%`} icon="share-outline" disabled={making !== null} onPress={share} />
+          {video ? (
+            <>
+              <T as="label" style={{ textAlign: 'center' }}>Your video is ready</T>
+              <Button label="Send video" icon="share-outline" onPress={sendVideo} />
+              <Button label="Save to phone" kind="glass" icon="download-outline" onPress={saveVideo} />
+            </>
+          ) : (
+            <Button label={making === null ? (canMakeVideo ? 'Make a video' : 'Share') : `Making your video, ${Math.round(making * 100)}%`} icon={canMakeVideo ? 'film-outline' : 'share-outline'} disabled={making !== null} onPress={makeVideo} />
+          )}
           <Button label="Watch again" kind="glass" icon="refresh" disabled={making !== null} onPress={() => { reload(); setAt(-1); }} />
           <View style={s.wall}>
             {photos.map((p, i) => (

@@ -122,7 +122,8 @@ export async function makeStoryVideo(story: StoryInput, onProgress: (done: numbe
 
   const out = audio.createGain(); out.gain.value = 0.9;
   const track = audio.createMediaStreamDestination(); out.connect(track);
-  const type = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
+  // H.264 first: it is the one WhatsApp and iPhones are sure to play.
+  const type = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,opus', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
   const stream = new MediaStream([...canvas.captureStream(FPS).getVideoTracks(), ...track.stream.getAudioTracks()]);
   const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 5_000_000 });
   const parts: Blob[] = [];

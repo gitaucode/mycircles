@@ -67,7 +67,7 @@ export default function HangoutCard({
 
       {/* Footer: avatars + count */}
       <View style={styles.footer}>
-        <AvatarStack users={[0, 1, 2, 3]} size={22} />
+        <AvatarStack avatarIds={[0, 1, 2, 3].map((n: number) => `avatar_${(n % 6) + 1}`)} size={22} />
         <View style={styles.extraPill}>
           <Text style={styles.extraText}>+{goingCount} going</Text>
         </View>

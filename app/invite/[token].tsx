@@ -1,169 +1,43 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-
-import PrimaryButton from '../../components/PrimaryButton';
-import { Colors } from '../../constants/colors';
-import { Typography } from '../../constants/typography';
-import { joinByInvite } from '../../data/api';
+import { Button, Cluster, Sheet, T } from '../../components/ui';
+import { Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
+import { joinByInvite } from '../../data/api';
 
-export default function InviteJoinScreen() {
+export default function InviteScreen() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const { isAuthenticated, isLoading } = useAuth();
-  const [joinState, setJoinState] = useState<'idle' | 'joining' | 'error'>('idle');
   const [error, setError] = useState('');
-  const didJoin = useRef(false);
-  const invitePath = `/invite/${token}`;
+  const [attempt, setAttempt] = useState(0);
+  const started = useRef(-1);
+  const redirectTo = `/invite/${token}`;
 
   useEffect(() => {
-    if (isLoading || !isAuthenticated || !token || didJoin.current) {
-      return;
-    }
-
-    didJoin.current = true;
-    setJoinState('joining');
+    if (isLoading || !isAuthenticated || !token || started.current === attempt) return;
+    started.current = attempt;
+    setError('');
     joinByInvite(token)
-      .then(({ circleId }) => router.replace(`/circle/${circleId}/chat`))
-      .catch((nextError) => {
-        setError(nextError?.message ?? 'Could not join this circle.');
-        setJoinState('error');
-        didJoin.current = false;
-      });
-  }, [isAuthenticated, isLoading, token]);
+      .then(({ circleId }) => { router.replace('/(tabs)/circles'); router.push(`/circle/${circleId}/chat`); })
+      .catch((e) => setError(e?.message ?? 'Could not join. Try again.'));
+  }, [attempt, isAuthenticated, isLoading, token]);
 
-  if (isLoading || joinState === 'joining') {
-    return (
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <ActivityIndicator color={Colors.violet} />
-          <Text style={styles.statusText}>
-            {isLoading ? 'Checking your session' : 'Joining circle'}
-          </Text>
-        </View>
-      </SafeAreaView>
-    );
+  if (isLoading || (isAuthenticated && !error)) {
+    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: Ink.white }}><ActivityIndicator color={Ink.text} /></View>;
   }
-
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Pressable onPress={() => router.replace('/')} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={22} color={Colors.navy} />
-        </Pressable>
-
-        <View style={styles.card}>
-          <View style={styles.iconWrap}>
-            <Ionicons name="people" size={30} color={Colors.violet} />
-          </View>
-          <Text style={styles.title}>Join this circle</Text>
-          <Text style={styles.body}>
-            Log in or create an account to accept the invite and start chatting.
-          </Text>
-
-          {error ? <Text style={styles.error} selectable>{error}</Text> : null}
-
-          {isAuthenticated ? (
-            <PrimaryButton
-              label="Try Again"
-              onPress={() => {
-                didJoin.current = false;
-                setError('');
-                setJoinState('idle');
-              }}
-            />
-          ) : (
-            <View style={styles.actions}>
-              <PrimaryButton
-                label="Log In"
-                onPress={() => router.push({ pathname: '/login', params: { redirectTo: invitePath } })}
-              />
-              <PrimaryButton
-                label="Create Account"
-                onPress={() => router.push({ pathname: '/register', params: { redirectTo: invitePath } })}
-                outline
-              />
-            </View>
-          )}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+    <Sheet onClose={() => router.replace('/')} footer={isAuthenticated
+      ? <Button label="Try again" onPress={() => setAttempt((n) => n + 1)} />
+      : <View style={{ gap: 8 }}>
+          <Button label="Create an account" onPress={() => router.push({ pathname: '/register', params: { redirectTo } })} />
+          <Button label="Log in" kind="quiet" onPress={() => router.push({ pathname: '/login', params: { redirectTo } })} />
+        </View>}>
+      <View style={{ alignItems: 'center', gap: 14, paddingTop: 30 }}>
+        <Cluster size={140} faces={[3, 2, 5].map((n) => ({ avatarId: `avatar_${n}` }))} />
+        <T as="title" style={{ textAlign: 'center' }}>{error ? 'This invite did not work' : 'Someone saved you a seat'}</T>
+        <T color={Ink.soft} style={{ textAlign: 'center' }}>{error || 'Log in or create an account, and you will go straight into their circle.'}</T>
+      </View>
+    </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-  },
-  content: {
-    flexGrow: 1,
-    padding: 24,
-    justifyContent: 'center',
-  },
-  backBtn: {
-    position: 'absolute',
-    top: 12,
-    left: 18,
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.white,
-  },
-  card: {
-    backgroundColor: Colors.white,
-    borderRadius: 20,
-    padding: 24,
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
-    borderColor: '#ECEAF5',
-  },
-  iconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#EDE8FF',
-  },
-  title: {
-    color: Colors.navy,
-    fontSize: Typography['2xl'],
-    fontWeight: Typography.extrabold,
-  },
-  body: {
-    color: Colors.muted,
-    fontSize: Typography.base,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  error: {
-    color: Colors.error,
-    fontSize: Typography.sm,
-    textAlign: 'center',
-  },
-  statusText: {
-    color: Colors.muted,
-    fontSize: Typography.base,
-  },
-  actions: {
-    alignSelf: 'stretch',
-    gap: 12,
-    marginTop: 4,
-  },
-});

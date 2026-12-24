@@ -1,70 +1,43 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { StyleSheet } from 'react-native';
-
-import { AuthProvider } from '../contexts/AuthContext';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useFonts } from 'expo-font';
+import { Geist_400Regular } from '@expo-google-fonts/geist/400Regular';
+import { Geist_500Medium } from '@expo-google-fonts/geist/500Medium';
+import { Geist_600SemiBold } from '@expo-google-fonts/geist/600SemiBold';
+
+import NotificationTaps from '../components/NotificationTaps';
+import { AuthProvider } from '../contexts/AuthContext';
 import { ToastProvider } from '../providers/ToastProvider';
+import { Ink } from '../constants/theme';
 
 export default function RootLayout() {
+  const [loaded, failed] = useFonts({ Geist_400Regular, Geist_500Medium, Geist_600SemiBold });
+  if (!loaded && !failed) return null; // if a font fails, the system font takes over
+
+  const modal = { presentation: 'modal', animation: 'slide_from_bottom' } as const;
   return (
     <SafeAreaProvider>
       <AuthProvider>
         <ToastProvider>
-          <GestureHandlerRootView style={styles.container}>
-            <StatusBar style="dark" />
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="login" />
-            <Stack.Screen name="register" />
-            <Stack.Screen name="invite/[token]" />
-            <Stack.Screen name="onboarding" />
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen
-              name="circle/[id]/chat"
-              options={{
-                presentation: 'card',
-                animation: 'slide_from_right',
-              }}
-            />
-            <Stack.Screen
-              name="circle/[id]/detail"
-              options={{
-                presentation: 'card',
-                animation: 'slide_from_right',
-              }}
-            />
-            <Stack.Screen
-              name="modal/create-circle"
-              options={{
-                presentation: 'modal',
-                animation: 'slide_from_bottom',
-              }}
-            />
-            <Stack.Screen
-              name="modal/edit-profile"
-              options={{
-                presentation: 'modal',
-                animation: 'slide_from_bottom',
-              }}
-            />
-            <Stack.Screen
-              name="modal/edit-avatar"
-              options={{
-                presentation: 'modal',
-                animation: 'slide_from_bottom',
-              }}
-            />
-          </Stack>
+          <GestureHandlerRootView style={{ flex: 1 }}>
+            <StatusBar style="light" />
+            <NotificationTaps />
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Ink.white } }}>
+              <Stack.Screen name="circle/[id]/chat" options={{ animation: 'slide_from_right' }} />
+              <Stack.Screen name="circle/[id]/detail" options={{ animation: 'slide_from_right' }} />
+              <Stack.Screen name="modal/create-circle" options={modal} />
+              <Stack.Screen name="modal/join-circle" options={modal} />
+              <Stack.Screen name="modal/edit-profile" options={modal} />
+              <Stack.Screen name="modal/edit-avatar" options={modal} />
+              <Stack.Screen name="modal/circle-profile" options={modal} />
+              <Stack.Screen name="modal/blocked" options={modal} />
+              <Stack.Screen name="modal/delete-account" options={modal} />
+            </Stack>
           </GestureHandlerRootView>
         </ToastProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-});
-

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { AuthUser, getMe, loginUser, registerUser, updateMe } from '../data/api';
+import { ApiError, AuthUser, getMe, loginUser, registerUser, syncPushToken, updateMe, uploadMedia } from '../data/api';
 import { getAuthToken, removeAuthToken, setAuthToken } from '../data/authStorage';
 
 import { Platform } from 'react-native';
@@ -65,6 +65,17 @@ async function registerForPushNotificationsAsync(): Promise<string | null> {
   }
 }
 
+// Runs in the background: a notification problem must never block logging in.
+async function enablePush() {
+  if (Platform.OS === 'web') return;
+  try {
+    const pushToken = await registerForPushNotificationsAsync();
+    if (pushToken) await syncPushToken(pushToken);
+  } catch (e) {
+    console.warn('Could not turn on notifications', e);
+  }
+}
+
 type AuthContextValue = {
   user: AuthUser | null;
   isLoading: boolean;
@@ -97,8 +108,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const serverUser = await getMe();
       setUser(serverUser);
-    } catch {
-      await removeAuthToken();
+      void enablePush();
+    } catch (e) {
+      // Only a rejected login signs you out. Bad network should not.
+      if (e instanceof ApiError && (e.status === 401 || e.status === 404)) await removeAuthToken();
       setUser(null);
     }
   }, []);
@@ -112,10 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await setAuthToken(response.token);
     setUser(response.user);
 
-    const pushToken = await registerForPushNotificationsAsync();
-    if (pushToken) {
-      await updateMe({ pushToken });
-    }
+    void enablePush();
   }, []);
 
   const register = useCallback(async (input: {
@@ -128,13 +138,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await setAuthToken(response.token);
     setUser(response.user);
 
-    const pushToken = await registerForPushNotificationsAsync();
-    if (pushToken) {
-      await updateMe({ pushToken });
-    }
+    void enablePush();
   }, []);
 
   const logout = useCallback(async () => {
+    await syncPushToken(null).catch(() => {}); // stop alerts on this phone
     await removeAuthToken();
     setUser(null);
   }, []);
@@ -146,22 +154,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     bio?: string;
     username?: string;
   }) => {
-    // 1. Capture previous state for rollback
-    let previousUser: AuthUser | null = null;
-    setUser((prev) => {
-      previousUser = prev;
-      return prev ? { ...prev, ...input } : prev;
-    });
-
-    // 2. Try to sync with backend
-    try {
-      const updated = await updateMe(input);
-      setUser(updated);
-    } catch {
-      // Revert if API fails
-      setUser(previousUser);
-      console.warn('[updateUser] API sync failed — reverting state.');
+    const { photoUri, ...fields } = input;
+    const change: Parameters<typeof updateMe>[0] = fields;
+    if (photoUri === null) {
+      change.photoMediaId = null;
+    } else if (photoUri && !photoUri.startsWith(`${process.env.EXPO_PUBLIC_API_URL}/media/`)) {
+      // A photo just picked on this device: upload it, then point the profile at it.
+      change.photoMediaId = (await uploadMedia(photoUri)).id;
     }
+    // Errors reach the screen, so it never says "saved" when nothing was.
+    setUser(await updateMe(change));
   }, []);
 
   const value = useMemo<AuthContextValue>(() => ({

@@ -76,16 +76,21 @@ export function getMe(): Promise<AuthUser> {
   return request<AuthUser>('/users/me');
 }
 
-export function getCircles(): Promise<Circle[]> {
-  return request<Circle[]>('/circles');
+export async function getCircles(): Promise<Circle[]> {
+  const circles = await request<Circle[]>('/circles');
+  return circles.map((c) => ({ ...c, lastMessageAt: c.lastMessageTime }))
+    // Busiest first, like any inbox.
+    .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
 }
 
 export function deleteCircle(circleId: string): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>(`/circles/${circleId}`, { method: 'DELETE' });
 }
 
+export type Member = AuthUser & { hasCircleProfile?: boolean; isOwner?: boolean };
+
 export type CircleDetails = Circle & {
-  members: AuthUser[];
+  members: Member[];
 };
 
 export function getCircleDetails(circleId: string): Promise<CircleDetails> {
@@ -99,6 +104,7 @@ export function createCircle(input: {
   type?: Circle['type'];
   privacy?: Circle['privacy'];
   memberIds?: string[];
+  gradientIndex?: number;
 }): Promise<{ id: string; inviteToken: string }> {
   return request<{ id: string; inviteToken: string }>('/circles', {
     method: 'POST',
@@ -113,7 +119,7 @@ export function updateMe(input: {
   bio?: string;
   username?: string;
   avatarId?: string;
-  photoUri?: string | null;
+  photoMediaId?: string | null;
 }): Promise<AuthUser> {
   return request<AuthUser>('/users/me', {
     method: 'PATCH',
@@ -132,8 +138,8 @@ export function searchUsers(q: string): Promise<AuthUser[]> {
 export function addCircleMember(
   circleId: string,
   username: string,
-): Promise<{ ok: boolean }> {
-  return request<{ ok: boolean }>(`/circles/${circleId}/members`, {
+): Promise<{ ok: boolean; status: 'invited' | 'member' }> {
+  return request<{ ok: boolean; status: 'invited' | 'member' }>(`/circles/${circleId}/members`, {
     method: 'POST',
     body: JSON.stringify({ username }),
   });
@@ -187,13 +193,15 @@ export type PlanRsvp = {
   name: string;
   initials: string;
   gradient_index: number;
+  avatar_id?: string | null;
+  photoUri?: string | null;
 };
 
 export function getPlanRsvps(planId: string): Promise<PlanRsvp[]> {
   return request<PlanRsvp[]>(`/plans/${planId}/rsvps`);
 }
 
-export async function uploadMedia(fileUri: string, mimeType: string, circleId?: string): Promise<{ id: string; key: string }> {
+export async function uploadMedia(fileUri: string, mimeType?: string, circleId?: string): Promise<{ id: string; key: string }> {
   if (!API_URL) throw new ApiError('API_URL not configured', 0);
   const token = await getAuthToken();
   const fileResp = await fetch(fileUri);
@@ -201,19 +209,122 @@ export async function uploadMedia(fileUri: string, mimeType: string, circleId?: 
   const response = await fetch(`${API_URL}/media`, {
     method: 'POST',
     headers: {
-      'Content-Type': mimeType,
+      // The file's own type wins: browsers record webm, phones record m4a.
+      'Content-Type': blob.type || mimeType || 'image/jpeg',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(circleId ? { 'X-Circle-Id': circleId } : {}),
     },
     body: blob,
   });
-  if (!response.ok) throw new ApiError('Failed to upload media', response.status);
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => null);
+    throw new ApiError(errorBody?.message ?? 'Could not upload the file', response.status);
+  }
   return response.json();
 }
 
-export function syncPushToken(token: string): Promise<void> {
+export function syncPushToken(token: string | null): Promise<void> {
   return request<void>('/users/me/push-token', {
     method: 'PATCH',
     body: JSON.stringify({ pushToken: token }),
   });
+}
+
+export type CircleInvite = {
+  circleId: string;
+  name: string;
+  emoji: string;
+  invitedBy: string;
+  memberCount: number;
+};
+
+export function getInvites(): Promise<CircleInvite[]> {
+  return request<CircleInvite[]>('/invites');
+}
+
+export function answerInvite(circleId: string, accept: boolean): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/invites/${circleId}/${accept ? 'accept' : 'decline'}`, { method: 'POST' });
+}
+
+export type ChatMessage = {
+  id: string;
+  seq: number;
+  circleId: string;
+  senderId: string;
+  senderName: string;
+  senderInitials: string;
+  senderGradient: number;
+  senderAvatarId?: string;
+  senderPhotoUri?: string;
+  type: 'text' | 'voice' | 'poll' | 'memory' | 'deleted';
+  text?: string;
+  voiceDuration?: string;
+  memoryCaption?: string;
+  mediaId?: string;
+  mediaUrl?: string;
+  timestamp: string;
+};
+
+export function getMessages(circleId: string, afterSeq?: number, limit = 50): Promise<ChatMessage[]> {
+  const after = afterSeq === undefined ? '' : `&afterSeq=${afterSeq}`;
+  return request<ChatMessage[]>(`/circles/${circleId}/messages?limit=${limit}${after}`);
+}
+
+export function postMessage(circleId: string, input: {
+  type: string; text?: string; memoryCaption?: string; mediaId?: string; voiceDuration?: string;
+}): Promise<ChatMessage> {
+  return request<ChatMessage>(`/circles/${circleId}/messages`, { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function deleteMessage(id: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/messages/${id}`, { method: 'DELETE' });
+}
+
+export function getSocketTicket(circleId: string): Promise<{ ticket: string }> {
+  return request<{ ticket: string }>(`/circles/${circleId}/socket-ticket`, { method: 'POST' });
+}
+
+// Set EXPO_PUBLIC_INVITE_URL to the address where the web version is hosted.
+export function inviteLinkFor(token: string): string {
+  const base = process.env.EXPO_PUBLIC_INVITE_URL
+    || (typeof window !== 'undefined' && window.location?.origin);
+  // Without a web address, fall back to a link that opens the installed app.
+  return base ? `${base.replace(/\/+$/, '')}/invite/${token}` : `my-circles://invite/${token}`;
+}
+
+export function markRead(circleId: string, seq: number): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/circles/${circleId}/read`, { method: 'POST', body: JSON.stringify({ seq }) });
+}
+
+export async function setCircleCover(circleId: string, photoUri: string): Promise<CircleDetails> {
+  const { id } = await uploadMedia(photoUri, 'image/jpeg', circleId);
+  return request<CircleDetails>(`/circles/${circleId}`, { method: 'PATCH', body: JSON.stringify({ coverMediaId: id }) });
+}
+
+export async function setCircleProfile(circleId: string, input: { name: string; avatarId?: string; photoUri?: string | null }): Promise<CircleDetails> {
+  const { photoUri, name, avatarId } = input;
+  let photoMediaId: string | null | undefined;
+  if (!photoUri) photoMediaId = null;
+  else if (!photoUri.startsWith(`${API_URL}/media/`)) photoMediaId = (await uploadMedia(photoUri, undefined, circleId)).id;
+  return request<CircleDetails>(`/circles/${circleId}/me`, { method: 'POST', body: JSON.stringify({ name, avatarId: avatarId ?? null, photoMediaId }) });
+}
+export function clearCircleProfile(circleId: string): Promise<CircleDetails> {
+  return request<CircleDetails>(`/circles/${circleId}/me`, { method: 'DELETE' });
+}
+export function removeMember(circleId: string, userId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/circles/${circleId}/members/${userId}`, { method: 'DELETE' });
+}
+export type BlockedPerson = { id: string; name: string; initials: string; gradientIndex: number };
+export function getBlocks(): Promise<BlockedPerson[]> { return request<BlockedPerson[]>('/blocks'); }
+export function blockUser(userId: string, circleId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/blocks', { method: 'POST', body: JSON.stringify({ userId, circleId }) });
+}
+export function unblockUser(userId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/blocks/${userId}`, { method: 'DELETE' });
+}
+export function reportUser(input: { userId: string; circleId: string; messageId?: string; reason: string }): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/reports', { method: 'POST', body: JSON.stringify(input) });
+}
+export function deleteAccount(password: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/users/me/delete', { method: 'POST', body: JSON.stringify({ password }) });
 }

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useRef, ReactNode, useEffec
 import { View, Text, StyleSheet, Animated } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../constants/colors';
+import { Font, Ink } from '../constants/theme';
 
 export type ToastType = 'success' | 'error' | 'info';
 
@@ -21,7 +21,7 @@ export function useToast() {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<{ message: string; type: ToastType } | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(-20)).current;
+  const translateY = useRef(new Animated.Value(20)).current;
 
   useEffect(() => {
     if (toast) {
@@ -56,7 +56,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         useNativeDriver: true,
       }),
       Animated.spring(translateY, {
-        toValue: -20,
+        toValue: 20,
         friction: 6,
         useNativeDriver: true,
       }),
@@ -70,14 +70,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   };
 
   let iconName = 'information-circle';
-  let iconColor = Colors.navy || '#111827';
+  let iconColor: string = Ink.white;
   
   if (toast?.type === 'success') {
     iconName = 'checkmark-circle';
-    iconColor = Colors.success || '#10B981';
+    iconColor = '#12804A';
   } else if (toast?.type === 'error') {
     iconName = 'alert-circle';
-    iconColor = Colors.error || '#EF4444';
+    iconColor = '#C42B1D';
   }
 
   const insets = useSafeAreaInsets();
@@ -86,7 +86,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={{ show }}>
       {children}
       {toast && (
-        <View style={[styles.toastWrapper, { top: insets.top + 12 }]} pointerEvents="none">
+        <View style={[styles.toastWrapper, { bottom: insets.bottom + 92 }]} pointerEvents="none">
           <Animated.View
             style={[
               styles.toast,
@@ -103,33 +103,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  toastWrapper: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-    zIndex: 9999,
-  },
-  toast: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 24,
-    marginTop: 16,
-    gap: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 4,
-    borderWidth: 1,
-    borderColor: '#F3F4F6',
-  },
-  toastText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#111827',
-  },
+  toastWrapper: { position: 'absolute', left: 16, right: 16, alignItems: 'center', zIndex: 9999 },
+  toast: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Ink.text, borderRadius: 26, paddingVertical: 14, paddingHorizontal: 20, maxWidth: 460 },
+  toastText: { flexShrink: 1, color: Ink.white, fontFamily: Font.medium, fontSize: 15, lineHeight: 20 },
 });

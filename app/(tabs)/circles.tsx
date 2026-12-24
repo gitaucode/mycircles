@@ -1,327 +1,141 @@
-import React, { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  useWindowDimensions,
-  ScrollView,
-  Image,
-} from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-
-import CircleCard from '../../components/CircleCard';
-import AddCircleCard from '../../components/AddCircleCard';
-import CircleActionSheet from '../../components/CircleActionSheet';
-import { Circle } from '../../data/mockData';
-import { Typography } from '../../constants/typography';
+import { Backdrop, Button, Cluster, Cover, Face, glass, IconButton, T } from '../../components/ui';
+import PendingInvites from '../../components/PendingInvites';
+import { Font, Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
+import { Circle } from '../../data/mockData';
 import { useCircles } from '../../hooks/useCircles';
-import { CIRCLE_ICONS, USER_AVATARS } from '../../constants/assets';
-import { Colors } from '../../constants/colors';
 
-function getTimeGreeting(): { label: string; icon: string } {
-  const hour = new Date().getHours();
-  if (hour < 12) return { label: 'Good morning', icon: '🌤️' };
-  if (hour < 17) return { label: 'Good afternoon', icon: '☀️' };
-  return { label: 'Good evening', icon: '🌙' };
+function when(iso?: string) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86400000);
+  if (days <= 0) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (days === 1) return 'Yesterday';
+  return date.toLocaleDateString([], days < 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' });
 }
 
-// ── Header component rendered above the grid ─────────────────────────────────
+const preview = (circle: Circle) => circle.lastMessage ?? (circle.memberCount === 1 ? 'Just you so far' : 'No messages yet');
+const open = (circle: Circle) => router.push(`/circle/${circle.id}/chat`);
 
-function CirclesHeader({
-  circles,
-  userName,
-  userInitials,
-  userGradientIndex,
-  userAvatarId,
-  userPhotoUri,
-}: {
-  circles: Circle[];
-  userName: string;
-  userInitials: string;
-  userGradientIndex: number;
-  userAvatarId?: string;
-  userPhotoUri?: string | null;
-}) {
-  const { label: greetLabel, icon: greetIcon } = getTimeGreeting();
-  const totalPeople = circles.reduce((acc, c) => acc + c.memberCount, 0);
-  const firstName = userName.trim().split(' ')[0] || 'friend';
-  const avatarGradient = Colors.avatarGradients[userGradientIndex] ?? Colors.gradientViolet;
-  const avatarSource = userPhotoUri
-    ? { uri: userPhotoUri }
-    : USER_AVATARS[userAvatarId as keyof typeof USER_AVATARS] || USER_AVATARS['avatar_1'];
-
+function CircleCard({ circle, width, height }: { circle: Circle; width: number; height: number }) {
+  const unread = circle.unreadCount ?? 0;
   return (
-    <View style={styles.hero}>
-      {/* Top bar (Actions only) */}
-      <View style={styles.topBar}>
-        <View style={styles.topBarRight}>
-          <Pressable style={styles.bellBtn} hitSlop={8}>
-            <Ionicons name="notifications-outline" size={18} color="#111827" />
-            <View style={styles.notifDot} />
-          </Pressable>
-        </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${circle.name}${unread ? `, ${unread} new` : ''}`} onPress={() => open(circle)}
+      style={({ pressed }) => [s.card, { width, height, opacity: pressed ? 0.9 : 1 }, snapChild]}>
+      <Cover circle={circle} />
+      <LinearGradient pointerEvents="none" colors={['rgba(10,8,14,0)', 'rgba(10,8,14,0.55)', 'rgba(10,8,14,0.92)']} locations={[0.35, 0.66, 1]} style={StyleSheet.absoluteFill} />
+      {unread > 0 && <View style={s.badge}><View style={s.dot} /><T as="label" style={{ fontSize: 14 }}>{unread > 99 ? '99+' : unread} new</T></View>}
+      <View style={s.words}>
+        {circle.coverUri && <Cluster faces={circle.faces} size={56} edge="rgba(255,255,255,0.9)" />}
+        <T as="title" numberOfLines={2} style={{ textAlign: 'center', fontSize: 32, lineHeight: 35 }}>{circle.name}</T>
+        <T numberOfLines={2} color={Ink.soft} style={{ textAlign: 'center' }}>{preview(circle)}</T>
       </View>
+    </Pressable>
+  );
+}
 
-      {/* Centered Greeting Block */}
-      <View style={styles.greetingBlock}>
-        <Pressable onPress={() => router.push('/(tabs)/profile')} style={styles.heroAvatarWrapper}>
-          <Image
-            source={avatarSource}
-            style={styles.heroAvatar}
-          />
-          <View style={styles.onlineDotHero} />
-        </Pressable>
-
-        <Text style={styles.timeGreet}>
-          {greetLabel} {greetIcon}
-        </Text>
-        <Text style={styles.greetingText}>Hey {firstName}</Text>
-        <Text style={styles.subtitleText}>What's happening in your world today?</Text>
-
-        {/* Stats pills */}
-        <View style={styles.pillsRow}>
-          <View style={styles.statPill}>
-            <Ionicons name="people" size={12} color="#111827" />
-            <Text style={styles.statPillText}>{circles.length} circles</Text>
-          </View>
-          <View style={styles.statPill}>
-            <Ionicons name="person" size={12} color="#111827" />
-            <Text style={styles.statPillText}>{totalPeople} people</Text>
-          </View>
-        </View>
+function CircleRow({ circle }: { circle: Circle }) {
+  const unread = circle.unreadCount ?? 0;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${circle.name}${unread ? `, ${unread} new` : ''}`} onPress={() => open(circle)}
+      style={({ pressed }) => [s.row, pressed && { backgroundColor: Ink.glass }]}>
+      <View style={s.thumb}><Cover circle={circle} /></View>
+      <View style={{ flex: 1, gap: 1 }}>
+        <T as="label" numberOfLines={1} style={{ fontFamily: unread ? Font.strong : Font.medium }}>{circle.name}</T>
+        <T numberOfLines={1} color={unread ? Ink.text : Ink.soft} style={{ fontSize: 15, lineHeight: 20 }}>{preview(circle)}</T>
       </View>
+      <View style={{ alignItems: 'flex-end', gap: 8 }}>
+        <T as="small" color={Ink.soft} style={{ fontSize: 13 }}>{when(circle.lastMessageAt)}</T>
+        <View style={[s.dot, !unread && { backgroundColor: 'transparent' }]} />
+      </View>
+    </Pressable>
+  );
+}
+
+// react-native-web has no snapToInterval, so the browser version snaps with CSS.
+const snapParent = Platform.OS === 'web' ? ({ scrollSnapType: 'x mandatory' } as any) : null;
+const snapChild = Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as any) : null;
+const GAP = 12;
+
+export default function CirclesScreen() {
+  const { user } = useAuth();
+  const { circles, isLoading, error, refresh } = useCircles();
+  const { width, height } = useWindowDimensions();
+  const [query, setQuery] = useState<string | null>(null); // null: search is closed
+  const [at, setAt] = useState(0);
+  useFocusEffect(useCallback(() => {
+    const timer = setInterval(refresh, 10000);
+    return () => clearInterval(timer);
+  }, [refresh]));
+
+  const wanted = query?.trim().toLowerCase();
+  const shown = wanted ? circles.filter((c) => c.name.toLowerCase().includes(wanted)) : circles;
+  const none = circles.length === 0;
+  const cardWidth = Math.min(width - 72, 340);
+  const cardHeight = Math.max(320, Math.min(height * 0.56, cardWidth * 1.5));
+  return (
+    <View style={{ flex: 1, backgroundColor: Ink.white }}>
+      <Backdrop circle={circles[Math.min(at, circles.length - 1)] ?? { gradientIndex: 0 }} />
+      <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+        <View style={s.head}>
+          {query === null ? <T as="title" accessibilityRole="header" style={{ flex: 1 }}>Circles</T> : (
+            <TextInput autoFocus accessibilityLabel="Search circles" value={query} onChangeText={setQuery} placeholder="Search" placeholderTextColor={Ink.soft} style={[s.search, glass]} />
+          )}
+          {circles.length > 1 && <IconButton icon={query === null ? 'search-outline' : 'close-outline'} label={query === null ? 'Search' : 'Close search'} back={Ink.glass} size={21} onPress={() => setQuery(query === null ? '' : null)} />}
+          <IconButton icon="add" size={26} label="New circle" color={Ink.white} back={Ink.text} onPress={() => router.push('/modal/create-circle')} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push('/profile')}><Face face={user} size={44} /></Pressable>
+        </View>
+        <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} tintColor={Ink.text} />}>
+          <PendingInvites onAccepted={refresh} />
+          {!none && query === null && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={cardWidth + GAP} scrollEventThrottle={32}
+              onScroll={(e) => setAt(Math.max(0, Math.min(circles.length - 1, Math.round(e.nativeEvent.contentOffset.x / (cardWidth + GAP)))))}
+              style={[{ flexGrow: 0 }, snapParent]} contentContainerStyle={{ gap: GAP, paddingHorizontal: (width - cardWidth) / 2 }}>
+              {circles.map((circle) => <CircleCard key={circle.id} circle={circle} width={cardWidth} height={cardHeight} />)}
+            </ScrollView>
+          )}
+          {!none && (query !== null || circles.length > 1) && (
+            <View style={[s.list, glass]}>
+              {shown.map((circle) => <CircleRow key={circle.id} circle={circle} />)}
+              {shown.length === 0 && <T color={Ink.soft} style={{ textAlign: 'center', padding: 30 }}>No circle called "{query}"</T>}
+            </View>
+          )}
+          {none && isLoading && <ActivityIndicator color={Ink.text} style={{ marginTop: 80 }} />}
+          {none && !isLoading && (
+            <View style={s.empty}>
+              <T as="title" style={{ textAlign: 'center' }}>{error ? 'Could not reach your circles' : 'No circles yet'}</T>
+              <T color={Ink.soft} style={{ textAlign: 'center', marginBottom: 14 }}>
+                {error ? 'Check your connection, then try again.' : 'Start one with a few people you talk to every day, or join one with an invite.'}
+              </T>
+              {error ? <Button label="Try again" onPress={refresh} /> : (
+                <View style={{ gap: 8, alignSelf: 'stretch' }}>
+                  <Button label="New circle" onPress={() => router.push('/modal/create-circle')} />
+                  <Button label="Join with an invite" kind="glass" onPress={() => router.push('/modal/join-circle')} />
+                </View>
+              )}
+            </View>
+          )}
+        </ScrollView>
+      </SafeAreaView>
     </View>
   );
 }
 
-// ── Main screen ───────────────────────────────────────────────────────────────
-
-type GridItem = Circle | { id: '__add__' };
-
-export default function CirclesScreen() {
-  const insets = useSafeAreaInsets();
-  const tabClearance = 86 + Math.max(insets.bottom, 12);
-  const { width } = useWindowDimensions();
-  const { circles, refresh } = useCircles();
-  const { user } = useAuth();
-  const [selectedCircle, setSelectedCircle] = useState<Circle | null>(null);
-
-  // Local state so reordering persists while app is open
-  const [data, setData] = useState<GridItem[]>(() => [...circles, { id: '__add__' }]);
-
-  useEffect(() => {
-    setData([...circles, { id: '__add__' }]);
-  }, [circles]);
-
-  const PADDING_HORIZONTAL = 8;
-  const ITEM_WIDTH = (width - PADDING_HORIZONTAL * 2) / 2;
-
-  return (
-    <GestureHandlerRootView style={styles.flex}>
-      <SafeAreaView style={styles.safe} edges={['top']}>
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: tabClearance }}
-            style={styles.list}
-          >
-            <CirclesHeader
-              circles={circles}
-              userName={user?.name ?? ''}
-              userInitials={user?.initials ?? '?'}
-              userGradientIndex={user?.gradientIndex ?? 0}
-              userAvatarId={user?.avatarId}
-              userPhotoUri={user?.photoUri}
-            />
-
-
-            
-            <View style={[styles.grid, { paddingHorizontal: PADDING_HORIZONTAL }]}>
-              {data.map((item) => {
-                const isAddCard = item.id === '__add__';
-
-                return (
-                  <View
-                    key={item.id} 
-                    style={[styles.gridItem, { width: ITEM_WIDTH }]}
-                  >
-                    <View style={styles.itemWrapper}>
-                      {isAddCard ? (
-                        <AddCircleCard
-                          onPress={() => router.push('/modal/create-circle')}
-                        />
-                      ) : (
-                        <CircleCard
-                          circle={item as Circle}
-                          onPress={() => router.push(`/circle/${item.id}/chat`)}
-                          onLongPress={() => setSelectedCircle(item as Circle)}
-                        />
-                      )}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          </ScrollView>
-
-          <CircleActionSheet
-            circle={selectedCircle}
-            onClose={() => setSelectedCircle(null)}
-          />
-      </SafeAreaView>
-    </GestureHandlerRootView>
-  );
-}
-
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  safe: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  list: {
-    backgroundColor: Colors.background,
-  },
-  itemWrapper: {
-    flex: 1,
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  gridItem: {
-    height: 216,
-  },
-
-
-  heroGradient: {
-    marginBottom: 0,
-  },
-  hero: {
-    paddingTop: 6,
-    paddingBottom: 32,
-  },
-
-  topBar: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 4,
-    marginBottom: 8,
-  },
-  timeGreet: {
-    color: '#6B7280',
-    fontSize: 14,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    textAlign: 'center',
-  },
-  topBarRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  bellBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#F3F4F6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  notifDot: {
-    position: 'absolute',
-    top: 7,
-    right: 8,
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#EF4444',
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
-  },
-  heroAvatarWrapper: {
-    marginBottom: 8,
-    position: 'relative',
-  },
-  heroAvatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    backgroundColor: '#E5E7EB',
-  },
-  onlineDotHero: {
-    position: 'absolute',
-    bottom: 0,
-    right: 2,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#10B981',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-  },
-
-  greetingBlock: {
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    gap: 8,
-  },
-  greetingText: {
-    fontSize: 34,
-    fontWeight: '900',
-    color: '#111827',
-    letterSpacing: -1,
-    lineHeight: 40,
-    textAlign: 'center',
-  },
-  subtitleText: {
-    fontSize: 16,
-    color: '#6B7280',
-    lineHeight: 24,
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  pillsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  statPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#F3F4F6',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  statPillText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#111827',
-  },
+const s = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 68, paddingLeft: 22, paddingRight: 16 },
+  search: { flex: 1, height: 44, borderRadius: 22, paddingHorizontal: 18, marginLeft: -6, fontFamily: Font.regular, fontSize: 16, color: Ink.text },
+  page: { paddingBottom: 32, gap: 18, flexGrow: 1 },
+  card: { borderRadius: 36, overflow: 'hidden', borderWidth: 1, borderColor: Ink.glassEdge, backgroundColor: Ink.raised },
+  badge: { position: 'absolute', top: 16, left: 16, flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, paddingHorizontal: 13, borderRadius: 17, backgroundColor: 'rgba(10,8,14,0.6)' },
+  words: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', gap: 8, padding: 24 },
+  dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: Ink.dot },
+  list: { marginHorizontal: 16, borderRadius: 30, paddingVertical: 8, overflow: 'hidden', width: 'auto', maxWidth: 680 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 9, paddingHorizontal: 14 },
+  thumb: { width: 50, height: 50, borderRadius: 17, overflow: 'hidden' },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 32, paddingBottom: 90 },
 });

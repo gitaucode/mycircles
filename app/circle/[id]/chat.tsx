@@ -1,662 +1,273 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  Pressable,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator,
-  Image,
-  Animated,
-  GestureResponderEvent,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-
-// expo-av native module might be missing in some Expo Go versions or without a dev build
-let Audio: any = null;
-try {
-  Audio = require('expo-av').Audio;
-} catch (e) {
-  console.warn('expo-av is not available in this environment');
-}
-
-import { Colors } from '../../../constants/colors';
-import { Typography } from '../../../constants/typography';
-import { useAuth } from '../../../contexts/AuthContext';
-import { useMessages, ChatMessage } from '../../../hooks/useMessages';
-import { useCircles } from '../../../hooks/useCircles';
-import { CIRCLE_ICONS, USER_AVATARS } from '../../../constants/assets';
 import * as ImagePicker from 'expo-image-picker';
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
+import { Action, ActionMenu, Backdrop, Button, Cluster, glass, Face, goBack, IconButton, T } from '../../../components/ui';
+import VoiceNote, { clock } from '../../../components/VoiceNote';
+import { Font, Ink } from '../../../constants/theme';
+import { useAuth } from '../../../contexts/AuthContext';
 import { uploadMedia } from '../../../data/api';
+import { useCircles } from '../../../hooks/useCircles';
+import { ChatMessage, useMessages } from '../../../hooks/useMessages';
+import { useSafety } from '../../../hooks/useSafety';
+import { useToast } from '../../../providers/ToastProvider';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
+const EMOJI = ['😂', '❤️', '🔥', '😭', '🙏', '👏', '😍', '🎉', '💯', '👀', '🤝', '😅', '🥳', '😎', '🙌', '💀', '🤔', '👍'];
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+type Row = ChatMessage & { starts: boolean; ends: boolean; day?: string };
 
-function formatDuration(ms: number) {
-  const totalSec = Math.floor(ms / 1000);
-  const m = Math.floor(totalSec / 60);
-  const s = totalSec % 60;
-  return `${m}:${s.toString().padStart(2, '0')}`;
+const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+
+function dayName(iso: string) {
+  const date = new Date(iso);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86400000);
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-// ── Voice bubble ──────────────────────────────────────────────────────────────
+// Messages sent together read as one. The time shows once per stretch of talking; tap a message for its own.
+function group(messages: ChatMessage[]): Row[] {
+  const near = (a?: ChatMessage, b?: ChatMessage) => Boolean(a && b && a.senderId === b.senderId
+    && Math.abs(+new Date(a.timestamp) - +new Date(b.timestamp)) < 5 * 60000
+    && new Date(a.timestamp).toDateString() === new Date(b.timestamp).toDateString());
+  return messages.map((m, i) => ({
+    ...m,
+    starts: !near(messages[i - 1], m),
+    ends: !near(m, messages[i + 1]),
+    day: i === 0 || +new Date(m.timestamp) - +new Date(messages[i - 1].timestamp) > 60 * 60000
+      || new Date(messages[i - 1].timestamp).toDateString() !== new Date(m.timestamp).toDateString()
+      ? `${dayName(m.timestamp)} ${time(m.timestamp)}` : undefined,
+  }));
+}
 
-function VoiceBubble({
-  item,
-  isOwn,
-}: {
-  item: ChatMessage;
-  isOwn: boolean;
-}) {
-  const [sound, setSound] = useState<any>(null);
-  const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [duration, setDuration] = useState<number>(0);
-  const progressRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const totalMs = item.voiceDuration ? parseInt(item.voiceDuration, 10) : 0;
-
-  useEffect(() => {
-    return () => {
-      sound?.unloadAsync();
-      if (progressRef.current) clearInterval(progressRef.current);
-    };
-  }, [sound]);
-
-  const togglePlay = async () => {
-    if (!item.mediaId) return;
-
-    if (playing) {
-      await sound?.pauseAsync();
-      setPlaying(false);
-      if (progressRef.current) clearInterval(progressRef.current);
-      return;
-    }
-
-    if (!Audio) {
-      alert('Audio playback is not supported in this environment (needs a dev build).');
-      return;
-    }
-
-    if (sound) {
-      await sound.playAsync();
-      setPlaying(true);
-    } else {
-      const { sound: newSound } = await Audio.Sound.createAsync(
-        { uri: `${API_URL}/media/${item.mediaId}` },
-        { shouldPlay: true },
-        (status) => {
-          if (status.isLoaded) {
-            if (status.didJustFinish) {
-              setPlaying(false);
-              setProgress(0);
-              if (progressRef.current) clearInterval(progressRef.current);
-            }
-          }
-        },
-      );
-      setSound(newSound);
-      setPlaying(true);
-
-      const status = await newSound.getStatusAsync();
-      if (status.isLoaded && status.durationMillis) {
-        setDuration(status.durationMillis);
-      }
-    }
-  };
-
-  // Simple progress ticker
-  useEffect(() => {
-    if (playing) {
-      progressRef.current = setInterval(async () => {
-        if (!sound) return;
-        const status = await sound.getStatusAsync();
-        if (status.isLoaded && status.durationMillis && status.positionMillis !== undefined) {
-          setProgress(status.positionMillis / status.durationMillis);
-        }
-      }, 200);
-    } else {
-      if (progressRef.current) clearInterval(progressRef.current);
-    }
-    return () => {
-      if (progressRef.current) clearInterval(progressRef.current);
-    };
-  }, [playing, sound]);
-
-  const displayDuration = duration > 0 ? formatDuration(duration) : totalMs > 0 ? formatDuration(totalMs) : '0:00';
-
-  return (
-    <View style={[styles.voiceBubble, isOwn ? styles.voiceBubbleOwn : styles.voiceBubbleOther]}>
-      <Pressable onPress={togglePlay} style={styles.voicePlayBtn}>
-        <Ionicons
-          name={playing ? 'pause' : 'play'}
-          size={18}
-          color={isOwn ? Colors.white : Colors.violet}
-        />
+function Bubble({ m, own, onHold, onPhoto }: { m: Row; own: boolean; onHold?: () => void; onPhoto: (url: string) => void }) {
+  const [showTime, setShowTime] = useState(false);
+  const front = own ? Ink.white : Ink.text;
+  let content;
+  if (m.type === 'deleted') {
+    content = <View style={s.gone}><T as="small" color={Ink.soft}>{own ? 'You deleted this message' : 'This message was deleted'}</T></View>;
+  } else if (m.type === 'memory') {
+    content = (
+      <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Photo from ${m.senderName}`} onLongPress={onHold} onPress={() => m.mediaUrl && onPhoto(m.mediaUrl)}>
+        <Image source={{ uri: m.mediaUrl }} style={s.photo} />
       </Pressable>
-
-      {/* Waveform bar */}
-      <View style={styles.voiceWaveWrap}>
-        <View style={styles.voiceTrack}>
-          <View
-            style={[
-              styles.voiceFill,
-              {
-                width: `${Math.round(progress * 100)}%`,
-                backgroundColor: isOwn ? 'rgba(255,255,255,0.9)' : Colors.violet,
-              },
-            ]}
-          />
-        </View>
-        <Text style={[styles.voiceDuration, isOwn && styles.voiceDurationOwn]}>
-          {displayDuration}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-// ── Avatar bubble ─────────────────────────────────────────────────────────────
-
-function SenderAvatar({
-  initials,
-  gradientIndex,
-  avatarId,
-}: {
-  initials: string;
-  gradientIndex: number;
-  avatarId?: string;
-}) {
-  return (
-    <View style={styles.senderAvatarWrapper}>
-      <Image
-        source={USER_AVATARS[avatarId as keyof typeof USER_AVATARS] || USER_AVATARS['avatar_1']}
-        style={styles.senderAvatarImg}
-      />
-    </View>
-  );
-}
-
-// ── Message row ───────────────────────────────────────────────────────────────
-
-function MessageRow({ item, isOwn }: { item: ChatMessage; isOwn: boolean }) {
-  const time = item.timestamp
-    ? new Date(item.timestamp).toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      })
-    : '';
-
-  if (item.type === 'memory') {
-    return (
-      <View style={styles.memoryStrip}>
-        <View style={styles.memoryHeader}>
-          <Text style={styles.memorySender}>{item.senderName}</Text>
-          <Text style={styles.memoryCaption}>{item.memoryCaption}</Text>
-        </View>
-        <View style={styles.memoryThumbs}>
-          {item.mediaId ? (
-            <Image
-              source={{ uri: `${API_URL}/media/${item.mediaId}` }}
-              style={styles.memoryImage}
-            />
-          ) : (
-            [0, 1, 2].map((i) => (
-              <LinearGradient
-                key={i}
-                colors={['#E5E7EB', '#D1D5DB']}
-                style={styles.memoryThumb}
-              >
-                <Text style={styles.thumbEmoji}>📷</Text>
-              </LinearGradient>
-            ))
-          )}
-        </View>
-        <Text style={styles.memoryTime}>{time}</Text>
-      </View>
+    );
+  } else {
+    content = (
+      <Pressable onLongPress={onHold} onPress={() => setShowTime(!showTime)} style={[s.bubble, own ? { backgroundColor: Ink.text } : glass]}>
+        {m.type === 'voice'
+          ? <VoiceNote url={m.mediaUrl} durationMs={Number(m.voiceDuration) || 0} color={front} track={own ? '#D5D3DA' : 'rgba(255,255,255,0.3)'} />
+          : <T color={front}>{m.text}</T>}
+      </Pressable>
     );
   }
-
-  if (item.type === 'voice') {
-    return (
-      <View style={[styles.row, isOwn && styles.rowOwn]}>
-        {!isOwn && (
-          <SenderAvatar
-            initials={item.senderInitials}
-            gradientIndex={item.senderGradient}
-            avatarId={item.senderAvatarId}
-          />
-        )}
-        <View style={styles.bubbleCol}>
-          {!isOwn && <Text style={styles.senderName}>{item.senderName}</Text>}
-          <VoiceBubble item={item} isOwn={isOwn} />
-          <Text style={[styles.timeText, isOwn && styles.timeTextOwn]}>{time}</Text>
-        </View>
-      </View>
-    );
-  }
-
   return (
-    <View style={[styles.row, isOwn && styles.rowOwn]}>
-      {!isOwn && (
-        <SenderAvatar
-          initials={item.senderInitials}
-          gradientIndex={item.senderGradient}
-          avatarId={item.senderAvatarId}
-        />
-      )}
-      <View style={styles.bubbleCol}>
-        {!isOwn && <Text style={styles.senderName}>{item.senderName}</Text>}
-        <View style={[styles.bubble, isOwn ? styles.bubbleOwn : styles.bubbleOther]}>
-          <Text style={[styles.bubbleText, isOwn && styles.bubbleTextOwn]}>{item.text}</Text>
+    <View>
+      {m.day && <T as="small" color={Ink.soft} style={s.day}>{m.day}</T>}
+      <View style={[s.line, own && { justifyContent: 'flex-end' }, { marginTop: m.starts ? 14 : 3 }]}>
+        {!own && <View style={{ width: 30 }}>{m.ends && (
+          <Face size={30} face={{ initials: m.senderInitials, gradientIndex: m.senderGradient, avatarId: m.senderAvatarId, photoUri: m.senderPhotoUri }} />
+        )}</View>}
+        <View style={{ maxWidth: '76%', alignItems: own ? 'flex-end' : 'flex-start', gap: 4 }}>
+          {!own && m.starts && <T as="small" color={Ink.soft} style={{ fontSize: 13, marginLeft: 14 }}>{m.senderName.split(' ')[0]}</T>}
+          {content}
+          {showTime && <T as="small" color={Ink.soft} style={{ fontSize: 13, marginHorizontal: 12 }}>{time(m.timestamp)}</T>}
         </View>
-        <Text style={[styles.timeText, isOwn && styles.timeTextOwn]}>{time}</Text>
       </View>
     </View>
   );
 }
-
-// ── Screen ────────────────────────────────────────────────────────────────────
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const { circles } = useCircles();
-  const { messages, isLoading, sendMessage } = useMessages(id);
-  const [inputText, setInputText] = useState('');
-  const [sending, setSending] = useState(false);
-  const flatListRef = useRef<FlatList>(null);
-
-  // Voice recording
-  const [recording, setRecording] = useState<any>(null);
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordingMs, setRecordingMs] = useState(0);
-  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const micPulse = useRef(new Animated.Value(1)).current;
-
+  const { messages, isLoading, error, sendMessage, removeMessage, hideSender } = useMessages(id);
+  const toast = useToast();
+  const { actionsFor, safety } = useSafety(id, hideSender);
+  const insets = useSafeAreaInsets();
   const circle = circles.find((c) => c.id === id);
+  const rows = useMemo(() => group(messages).reverse(), [messages]);
 
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [emoji, setEmoji] = useState(false);
+  const [held, setHeld] = useState<ChatMessage | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
+
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [recordedMs, setRecordedMs] = useState<number | null>(null);
+  const recording = recordedMs !== null;
   useEffect(() => {
-    if (messages.length > 0) {
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
-    }
-  }, [messages.length]);
-
-  // Mic pulse animation
-  useEffect(() => {
-    if (isRecording) {
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(micPulse, { toValue: 1.3, duration: 500, useNativeDriver: true }),
-          Animated.timing(micPulse, { toValue: 1, duration: 500, useNativeDriver: true }),
-        ]),
-      ).start();
-    } else {
-      micPulse.stopAnimation();
-      micPulse.setValue(1);
-    }
-  }, [isRecording]);
-
-  const startRecording = async () => {
-    if (!Audio) {
-      alert('Audio recording is not supported in this environment (needs a dev build).');
-      return;
-    }
-    
-    try {
-      await Audio.requestPermissionsAsync();
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-      });
-      const { recording: rec } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY,
-      );
-      setRecording(rec);
-      setIsRecording(true);
-      setRecordingMs(0);
-      recordTimerRef.current = setInterval(() => {
-        setRecordingMs((prev) => prev + 1000);
-      }, 1000);
-    } catch (err) {
-      console.warn('Failed to start recording', err);
-    }
-  };
-
-  const stopAndSendRecording = async () => {
     if (!recording) return;
-    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+    const started = Date.now();
+    const timer = setInterval(() => setRecordedMs(Date.now() - started), 250);
+    return () => clearInterval(timer);
+  }, [recording]);
 
-    setIsRecording(false);
+  async function send() {
+    const words = text.trim();
+    if (!words || sending) return;
+    setText('');
     setSending(true);
-
     try {
-      await recording.stopAndUnloadAsync();
-      if (Audio) {
-        await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
-      }
-      const uri = recording.getURI();
-      const durationMs = recordingMs;
-
-      if (uri && durationMs >= 1000) {
-        const uploaded = await uploadMedia(uri, 'audio/m4a', id);
-        await sendMessage('', 'voice', undefined, uploaded.id, String(durationMs));
-      }
-    } catch (err) {
-      console.warn('Failed to send voice note', err);
+      await sendMessage(words);
+    } catch {
+      setText((now) => now || words); // give the words back
+      toast.show('Not sent. Check your connection and try again.', 'error');
     } finally {
-      setRecording(null);
-      setRecordingMs(0);
       setSending(false);
     }
-  };
+  }
 
-  const cancelRecording = async () => {
-    if (!recording) return;
-    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
-    setIsRecording(false);
-    try {
-      await recording.stopAndUnloadAsync();
-    } catch {}
-    setRecording(null);
-    setRecordingMs(0);
-  };
-
-  const handleSend = async () => {
-    const text = inputText.trim();
-    if (!text || sending) return;
-    setInputText('');
+  async function sendPhoto() {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+    const asset = result.canceled ? null : result.assets[0];
+    if (!asset) return;
     setSending(true);
-    await sendMessage(text);
-    setSending(false);
-  };
-
-  const handlePickImage = async () => {
-    let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets && result.assets.length > 0) {
-      setSending(true);
-      try {
-        const asset = result.assets[0];
-        const uploaded = await uploadMedia(asset.uri, asset.mimeType || 'image/jpeg', id);
-        await sendMessage('', 'memory', 'Shared a memory', uploaded.id);
-      } catch (err: any) {
-        console.warn(err);
-      } finally {
-        setSending(false);
-      }
+    try {
+      const { id: mediaId } = await uploadMedia(asset.uri, asset.mimeType || 'image/jpeg', id);
+      await sendMessage('', 'memory', undefined, mediaId);
+    } catch (e: any) {
+      toast.show(e?.message ?? 'Photo not sent. Try again.', 'error');
+    } finally {
+      setSending(false);
     }
-  };
+  }
 
-  const renderMessage = ({ item }: { item: ChatMessage }) => (
-    <MessageRow item={item} isOwn={item.senderId === user?.id} />
-  );
+  async function startRecording() {
+    try {
+      const { granted } = await requestRecordingPermissionsAsync();
+      if (!granted) return toast.show('Allow microphone access in your settings first.', 'error');
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      setRecordedMs(0);
+    } catch {
+      toast.show('Could not start recording. Try again.', 'error');
+    }
+  }
 
-  const showMic = !inputText.trim() && !sending;
+  async function stopRecording(keep: boolean) {
+    const length = recordedMs ?? 0;
+    setRecordedMs(null);
+    setSending(keep);
+    try {
+      await recorder.stop();
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      if (!keep) return;
+      if (!recorder.uri || length < 1000) return toast.show('That was too short. Record for at least a second.', 'info');
+      const { id: mediaId } = await uploadMedia(recorder.uri, 'audio/mp4', id);
+      await sendMessage('', 'voice', undefined, mediaId, String(length));
+    } catch {
+      if (keep) toast.show('Voice note not sent. Try again.', 'error');
+    } finally {
+      setSending(false);
+    }
+  }
 
+  async function removeHeld(target: ChatMessage) {
+    try { await removeMessage(target.id); }
+    catch (e: any) { toast.show(e?.message ?? 'Could not delete the message.', 'error'); }
+  }
+
+  const mine = held?.senderId === user?.id;
+  const menu: Action[] | null = held && [
+    ...(mine || circle?.isOwner ? [{ label: 'Delete for everyone', icon: 'trash-outline' as const, danger: true, onPress: () => removeHeld(held) }] : []),
+    ...(mine ? [] : actionsFor({ userId: held.senderId, name: held.senderName.split(' ')[0], messageId: held.id })),
+  ];
+
+  const people = `${circle?.memberCount ?? ''} ${circle?.memberCount === 1 ? 'person' : 'people'}`;
   return (
-    <KeyboardAvoidingView
-      style={styles.kav}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={0}
-    >
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        {/* Header */}
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={24} color={Colors.navy} />
-          </Pressable>
-
-          <Pressable
-            style={styles.headerMeta}
-            onPress={() => router.push(`/circle/${id}/detail`)}
-          >
-            <View style={styles.headerTitleRow}>
-              <Image
-                source={CIRCLE_ICONS[(circle?.emoji as keyof typeof CIRCLE_ICONS)] || CIRCLE_ICONS['circle_house']}
-                style={styles.headerCircleIcon}
-              />
-              <Text style={styles.circleName}>{circle?.name ?? '…'}</Text>
-            </View>
-            <Text style={styles.memberCount}>
-              {circle ? `${circle.memberCount} members` : ''}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={styles.headerActionBtn}
-            onPress={() => router.push(`/circle/${id}/detail`)}
-          >
-            <Ionicons name="information-circle-outline" size={24} color={Colors.navy} />
-          </Pressable>
-        </View>
-
-        {/* Messages */}
-        {isLoading ? (
-          <View style={styles.loader}>
-            <ActivityIndicator color={Colors.violet} />
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: Ink.white }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <Backdrop circle={circle ?? {}} dim={0.42} />
+      <View style={[s.head, { paddingTop: insets.top + 6 }]}>
+        <IconButton icon="chevron-back" label="Back" back={Ink.glass} size={22} onPress={goBack} />
+        <Pressable accessibilityRole="button" accessibilityLabel={`${circle?.name ?? 'Circle'}, plans and people`} onPress={() => router.push(`/circle/${id}/detail`)} style={s.title}>
+          <Cluster faces={circle?.faces} size={44} edge="rgba(255,255,255,0.85)" />
+          <View style={{ flex: 1 }}>
+            <T as="label" numberOfLines={1} style={{ fontSize: 17 }}>{circle?.name ?? ''}</T>
+            <T as="small" color={Ink.soft} style={{ fontSize: 13 }}>{circle ? people : ''}</T>
           </View>
-        ) : messages.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyEmoji}>💬</Text>
-            <Text style={styles.emptyTitle}>No messages yet</Text>
-            <Text style={styles.emptyText}>
-              Be the first to say something in {circle?.name ?? 'this circle'}!
-            </Text>
+        </Pressable>
+        <IconButton icon="calendar-outline" label="Plans" back={Ink.glass} size={21} onPress={() => router.push(`/circle/${id}/detail`)} />
+      </View>
+
+      <View style={{ flex: 1 }}>
+        {isLoading ? <ActivityIndicator color={Ink.text} style={{ flex: 1 }} /> : rows.length === 0 ? (
+          <View style={s.empty}>
+            <T as="heading" style={{ textAlign: 'center' }}>{error ? 'Not connected' : circle?.memberCount === 1 ? "It's just you in here" : 'Say the first word'}</T>
+            <T style={{ textAlign: 'center' }}>{error ?? (circle?.memberCount === 1 ? 'Invite your people, then get the conversation going.' : `Everyone in ${circle?.name ?? 'this circle'} will see it.`)}</T>
+            {!error && circle?.memberCount === 1 && <Button label="Invite people" onPress={() => router.push({ pathname: '/circle/[id]/detail', params: { id, tab: 'People' } })} />}
           </View>
         ) : (
-          <FlatList
-            ref={flatListRef}
-            data={messages}
-            keyExtractor={(item) => item.id}
-            renderItem={renderMessage}
-            contentContainerStyle={styles.messageList}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            onLayout={() => flatListRef.current?.scrollToEnd({ animated: false })}
-          />
+          <FlatList inverted data={rows} keyExtractor={(m) => m.id} contentContainerStyle={s.list} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+            renderItem={({ item }) => <Bubble m={item} own={item.senderId === user?.id} onPhoto={setPhoto}
+              onHold={item.type !== 'deleted' ? () => setHeld(item) : undefined} />} />
         )}
+      </View>
 
-        {/* Input */}
-        <View style={styles.inputContainer}>
-          {isRecording ? (
-            // ── Recording state ────────────────────────────────────────────────
-            <>
-              <Pressable onPress={cancelRecording} style={styles.cancelRecordBtn}>
-                <Ionicons name="trash-outline" size={22} color="#EF4444" />
-              </Pressable>
-
-              <View style={styles.recordingPill}>
-                <Animated.View style={[styles.recordDot, { transform: [{ scale: micPulse }] }]} />
-                <Text style={styles.recordTimer}>{formatDuration(recordingMs)}</Text>
-                <Text style={styles.recordHint}>Release to send</Text>
+      <View style={[s.dock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        {recording ? (
+          <View style={[s.tools, { alignItems: 'center', paddingLeft: 10 }]}>
+            <IconButton icon="trash-outline" label="Discard voice note" color={Ink.danger} onPress={() => stopRecording(false)} />
+            <T as="label" style={{ flex: 1 }}>Recording {clock(recordedMs ?? 0)}</T>
+            <IconButton icon="arrow-up" label="Send voice note" color={Ink.white} back={Ink.text} onPress={() => stopRecording(true)} />
+          </View>
+        ) : (
+          <>
+            {emoji && (
+              <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
+                {EMOJI.map((e) => <Pressable key={e} accessibilityRole="button" onPress={() => setText((now) => now + e)} style={s.emoji}><T style={{ fontSize: 26, lineHeight: 32 }}>{e}</T></Pressable>)}
+              </ScrollView>
+            )}
+            <View style={s.tools}>
+              <IconButton icon="image-outline" label="Send a photo" onPress={sendPhoto} disabled={sending} />
+              <View style={[s.box, glass]}>
+                <TextInput accessibilityLabel="Message" value={text} onChangeText={setText} multiline placeholder="Message" placeholderTextColor={Ink.soft}
+                  style={s.input}
+                  onKeyPress={(e: any) => { // On a computer, Enter sends and Shift+Enter adds a line
+                    if (Platform.OS === 'web' && e.nativeEvent.key === 'Enter' && !e.nativeEvent.shiftKey) { e.preventDefault(); send(); }
+                  }} />
+                <IconButton icon={emoji ? 'close-outline' : 'happy-outline'} label={emoji ? 'Hide emoji' : 'Emoji'} size={22} onPress={() => setEmoji(!emoji)} />
               </View>
+              {sending ? <View style={s.wait}><ActivityIndicator color={Ink.text} /></View>
+                : text.trim() ? <IconButton icon="arrow-up" label="Send" color={Ink.white} back={Ink.text} onPress={send} />
+                  : <IconButton icon="mic-outline" label="Record a voice note" onPress={startRecording} />}
+            </View>
+          </>
+        )}
+      </View>
 
-              <Pressable onPress={stopAndSendRecording} style={styles.sendBtn}>
-                <Ionicons name="send" size={18} color={Colors.white} />
-              </Pressable>
-            </>
-          ) : (
-            // ── Normal state ────────────────────────────────────────────────────
-            <>
-              <Pressable onPress={handlePickImage} disabled={sending} style={styles.attachBtn}>
-                <Ionicons name="image-outline" size={24} color={Colors.muted} />
-              </Pressable>
+      <ActionMenu title={held?.text || (held?.type === 'voice' ? 'Voice note' : 'Photo')} actions={menu} onClose={() => setHeld(null)} />
+      {safety}
 
-              <View style={styles.inputWrap}>
-                <TextInput
-                  style={styles.input}
-                  value={inputText}
-                  onChangeText={setInputText}
-                  placeholder={`Message ${circle?.name ?? 'circle'}…`}
-                  placeholderTextColor={Colors.muted}
-                  multiline
-                  onSubmitEditing={handleSend}
-                  blurOnSubmit={false}
-                />
-                <Ionicons name="happy-outline" size={22} color={Colors.muted} style={styles.emojiIcon} />
-              </View>
-
-              {showMic ? (
-                <Pressable
-                  onPress={startRecording}
-                  style={styles.micBtn}
-                  disabled={sending}
-                >
-                  <Ionicons name="mic" size={20} color={Colors.white} />
-                </Pressable>
-              ) : (
-                <Pressable
-                  onPress={handleSend}
-                  style={[styles.sendBtn, (!inputText.trim() || sending) && styles.sendBtnDisabled]}
-                  disabled={!inputText.trim() || sending}
-                >
-                  {sending ? (
-                    <ActivityIndicator size="small" color={Colors.white} />
-                  ) : (
-                    <Ionicons name="send" size={18} color={Colors.white} />
-                  )}
-                </Pressable>
-              )}
-            </>
-          )}
+      <Modal visible={Boolean(photo)} transparent animationType="fade" onRequestClose={() => setPhoto(null)}>
+        <View style={s.viewer}>
+          {photo && <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="contain" />}
+          <View style={{ position: 'absolute', top: insets.top + 12, right: 12 }}><IconButton icon="close" label="Close photo" color={Ink.white} back="rgba(0,0,0,0.5)" onPress={() => setPhoto(null)} /></View>
         </View>
-      </SafeAreaView>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
-  kav: { flex: 1, backgroundColor: Colors.background },
-  safe: { flex: 1, backgroundColor: Colors.background },
-
-  // Header
-  headerGradient: { marginBottom: 0 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 12,
-  },
-  backBtn: { padding: 4 },
-  headerMeta: { flex: 1, gap: 2 },
-  headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  headerCircleIcon: { width: 22, height: 22, resizeMode: 'contain' },
-  circleName: { fontSize: 16, fontWeight: Typography.bold, color: Colors.navy },
-  memberCount: { fontSize: 12, color: Colors.muted },
-  headerActionBtn: { padding: 4 },
-
-  // States
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  emptyState: {
-    flex: 1, justifyContent: 'center', alignItems: 'center', gap: 8, paddingHorizontal: 40,
-  },
-  emptyEmoji: { fontSize: 40 },
-  emptyTitle: { fontSize: 18, fontWeight: '800', color: Colors.navy },
-  emptyText: { fontSize: 14, color: Colors.muted, textAlign: 'center', lineHeight: 20 },
-
-  // Message list
-  messageList: { paddingVertical: 20, paddingHorizontal: 16 },
-
-  // Message rows
-  row: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 12, gap: 8 },
-  rowOwn: { flexDirection: 'row-reverse' },
-  senderAvatarWrapper: {
-    width: 32, height: 32, borderRadius: 16, flexShrink: 0, overflow: 'hidden', backgroundColor: '#E5E7EB',
-  },
-  senderAvatarImg: { width: '100%', height: '100%', resizeMode: 'cover' },
-  bubbleCol: { maxWidth: '72%', gap: 3 },
-  senderName: { fontSize: 11, fontWeight: '700', color: Colors.muted, marginLeft: 4 },
-  bubble: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
-  bubbleOwn: { backgroundColor: Colors.violet, borderBottomRightRadius: 4 },
-  bubbleOther: {
-    backgroundColor: Colors.white, borderBottomLeftRadius: 4, borderWidth: 1, borderColor: '#ECEAF5',
-  },
-  bubbleText: { fontSize: 15, color: Colors.navy, lineHeight: 21 },
-  bubbleTextOwn: { color: Colors.white },
-  timeText: { fontSize: 10, color: Colors.mutedLight, marginLeft: 4 },
-  timeTextOwn: { textAlign: 'right', marginRight: 4 },
-
-  // Voice bubble
-  voiceBubble: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 10,
-    minWidth: 180,
-  },
-  voiceBubbleOwn: { backgroundColor: Colors.violet, borderBottomRightRadius: 4 },
-  voiceBubbleOther: {
-    backgroundColor: Colors.white, borderBottomLeftRadius: 4, borderWidth: 1, borderColor: '#ECEAF5',
-  },
-  voicePlayBtn: {
-    width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.08)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  voiceWaveWrap: { flex: 1, gap: 4 },
-  voiceTrack: {
-    height: 4, backgroundColor: 'rgba(0,0,0,0.12)', borderRadius: 2, overflow: 'hidden',
-  },
-  voiceFill: { height: 4, borderRadius: 2 },
-  voiceDuration: { fontSize: 11, color: Colors.muted },
-  voiceDurationOwn: { color: 'rgba(255,255,255,0.75)' },
-
-  // Memory
-  memoryStrip: { marginLeft: 40, marginRight: 16, marginBottom: 16 },
-  memoryHeader: { marginBottom: 8 },
-  memorySender: { fontSize: 11, fontWeight: Typography.bold, color: Colors.violet, marginBottom: 2 },
-  memoryCaption: { fontSize: 14, color: Colors.navy },
-  memoryThumbs: { flexDirection: 'row', gap: 8 },
-  memoryThumb: { width: 80, height: 100, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  thumbEmoji: { fontSize: 24 },
-  memoryTime: { fontSize: 10, color: Colors.mutedLight, alignSelf: 'flex-end', marginTop: 6 },
-  memoryImage: { width: 250, height: 250, borderRadius: 16, resizeMode: 'cover' },
-
-  // Input
-  inputContainer: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 16, paddingVertical: 12,
-    backgroundColor: Colors.white, borderTopWidth: 1, borderTopColor: '#F3F4F6', gap: 10,
-  },
-  attachBtn: { padding: 4, marginLeft: -4 },
-  inputWrap: {
-    flex: 1, flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#F3F4F6', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 10,
-  },
-  input: { flex: 1, fontSize: 15, color: Colors.navy, maxHeight: 100 },
-  emojiIcon: { marginLeft: 8 },
-  sendBtn: {
-    width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.violet,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  sendBtnDisabled: { opacity: 0.45 },
-  micBtn: {
-    width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.violet,
-    alignItems: 'center', justifyContent: 'center',
-  },
-
-  // Recording UI
-  cancelRecordBtn: { padding: 8 },
-  recordingPill: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: '#FEF2F2', borderRadius: 24, paddingHorizontal: 14, paddingVertical: 10,
-  },
-  recordDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#EF4444' },
-  recordTimer: { fontSize: 15, fontWeight: '600', color: '#EF4444' },
-  recordHint: { fontSize: 13, color: Colors.muted },
+const s = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 10,  },
+  title: { flex: 1, marginLeft: 10, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+  list: { paddingHorizontal: 14, paddingVertical: 14, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  day: { alignSelf: 'center', marginTop: 22, fontSize: 13 },
+  line: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
+  bubble: { borderRadius: 20, paddingHorizontal: 15, paddingVertical: 9 },
+  photo: { width: 236, height: 236, borderRadius: 20, backgroundColor: Ink.wash },
+  gone: { borderWidth: 1, borderColor: Ink.glassEdge, borderRadius: 20, paddingHorizontal: 15, paddingVertical: 9 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 32 },
+  dock: { paddingTop: 8, paddingHorizontal: 8 },
+  tools: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, width: '100%', maxWidth: 720, alignSelf: 'center', minHeight: 48 },
+  box: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 23, paddingLeft: 17, paddingRight: 2, paddingVertical: 1 },
+  input: { flex: 1, minHeight: 44, maxHeight: 130, paddingTop: 11, paddingBottom: 10, fontFamily: Font.regular, fontSize: 16, lineHeight: 22, color: Ink.text, ...(Platform.OS === 'web' ? { outlineStyle: 'none', fieldSizing: 'content' } as any : null) },
+  emoji: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
+  wait: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  viewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.96)' },
 });

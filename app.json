@@ -5,10 +5,11 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "scheme": "my-circles",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.gitgitau.mycircles"
     },
     "android": {
       "adaptiveIcon": {
@@ -28,7 +29,28 @@
       "expo-router",
       "expo-font",
       "expo-secure-store",
-      "expo-build-properties"
+      "expo-build-properties",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "My Circles uses the microphone when you record a voice note.",
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "My Circles uses your photos when you send one or set a picture.",
+          "cameraPermission": "My Circles uses the camera when you take a profile picture.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "default"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
@@ -39,6 +61,7 @@
         "projectId": "8e94e5b7-def6-4b10-9d44-5058bd1522bf"
       }
     },
-    "owner": "gitgitau"
+    "owner": "gitgitau",
+    "backgroundColor": "#0F0E12"
   }
 }

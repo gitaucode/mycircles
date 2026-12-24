@@ -1,0 +1,2 @@
+# Copy to .dev.vars (ignored by git). Generate a value with: openssl rand -base64 48
+JWT_SECRET=

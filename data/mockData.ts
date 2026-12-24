@@ -10,12 +10,18 @@ export type User = {
   bio?: string;
 };
 
+export type Face = { initials: string; gradientIndex: number; avatarId?: string; photoUri?: string | null };
+
 export type Circle = {
   id: string;
   name: string;
   emoji: string;
   memberCount: number;
   memberIds: string[];
+  faces?: Face[];
+  coverUri?: string;
+  isOwner?: boolean;
+  lastMessageAt?: string;
   vibe: string;
   type: 'Friends' | 'Family' | 'Campus' | 'Creators' | 'Work' | 'Custom';
   privacy: 'Invite only' | 'Approval required';

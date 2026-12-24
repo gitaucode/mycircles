@@ -37,7 +37,7 @@ export default function PlanCard({ plan }: Props) {
         </View>
 
         <View style={styles.avatarRow}>
-          <AvatarStack users={[0, 1, 2, 3]} size={24} />
+          <AvatarStack avatarIds={[0, 1, 2, 3].map((n: number) => `avatar_${(n % 6) + 1}`)} size={24} />
           <Text style={styles.extra}>+3</Text>
         </View>
       </View>

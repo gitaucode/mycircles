@@ -1,842 +1,346 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  Share,
-  ActivityIndicator,
-  TextInput,
-  Image,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Colors } from '../../../constants/colors';
-import { Typography } from '../../../constants/typography';
-import { useCircles } from '../../../hooks/useCircles';
-import { addCircleMember, AuthUser, createPlan, getCircleDetails, getCirclePlans, Plan, rsvpPlan, searchUsers, getPlanRsvps, PlanRsvp } from '../../../data/api';
-import { CIRCLE_ICONS, USER_AVATARS } from '../../../constants/assets';
-import { useToast } from '../../../providers/ToastProvider';
+import * as ImagePicker from 'expo-image-picker';
+import { Action, ActionMenu, Backdrop, Button, Confirm, Cover, glass, Face, Field, goBack, IconButton, T } from '../../../components/ui';
+import { Ink } from '../../../constants/theme';
+import {
+  addCircleMember, AuthUser, Member, removeMember, CircleDetails, createPlan, deleteCircle, getCircleDetails, getCirclePlans, getPlanRsvps,
+  inviteLinkFor, setCircleCover, Plan, PlanRsvp, rsvpPlan, searchUsers,
+} from '../../../data/api';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useCircles } from '../../../hooks/useCircles';
+import { useSafety } from '../../../hooks/useSafety';
+import { useToast } from '../../../providers/ToastProvider';
 
-const TABS = ['Plans', 'People'];
+const asFace = (u: AuthUser) => ({ initials: u.initials, gradientIndex: u.gradientIndex, avatarId: u.avatarId, photoUri: u.photoUri });
 
-export default function CircleDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const { circles } = useCircles();
+export default function CircleScreen() {
+  const { id, tab: startTab } = useLocalSearchParams<{ id: string; tab?: string }>();
+  const { circles, refresh } = useCircles();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState('Plans');
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [plansLoading, setPlansLoading] = useState(false);
-  const [showPlanForm, setShowPlanForm] = useState(false);
-  const [planTitle, setPlanTitle] = useState('');
-  const [planDate, setPlanDate] = useState('');
-  const [planTime, setPlanTime] = useState('');
-  const [planLocation, setPlanLocation] = useState('');
-  const [creatingPlan, setCreatingPlan] = useState(false);
-  const [rsvpingPlanId, setRsvpingPlanId] = useState<string | null>(null);
-  const [memberQuery, setMemberQuery] = useState('');
-  const [userResults, setUserResults] = useState<AuthUser[]>([]);
-  const [userSearchLoading, setUserSearchLoading] = useState(false);
-  const [addingUserId, setAddingUserId] = useState<string | null>(null);
-  const [members, setMembers] = useState<AuthUser[]>([]);
-  const [membersLoading, setMembersLoading] = useState(false);
-  const [planRsvps, setPlanRsvps] = useState<Record<string, PlanRsvp[]>>({});
+  const [tab, setTab] = useState(startTab === 'People' ? 'People' : 'Plans');
+  const [details, setDetails] = useState<CircleDetails | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [painting, setPainting] = useState(false);
+  const circle = circles.find((c) => c.id === id) ?? details;
+  const members = details?.members ?? [];
   const { user } = useAuth();
+  const me = members.find((m) => m.id === user?.id);
+  const [about, setAbout] = useState<Member | null>(null);
+  const [removing, setRemoving] = useState<Member | null>(null);
+  const { actionsFor, safety } = useSafety(id, refresh);
+  const menu: Action[] | null = about && [
+    ...actionsFor({ userId: about.id, name: about.name.split(' ')[0] }),
+    ...(details?.isOwner ? [{ label: 'Remove from circle', icon: 'person-remove-outline' as const, danger: true, onPress: () => setRemoving(about) }] : []),
+  ];
 
-  const circle = circles.find((c) => c.id === id);
-
-  const loadPlans = useCallback(() => {
-    if (!id) return;
-    setPlansLoading(true);
-    getCirclePlans(id)
-      .then(async (fetchedPlans) => {
-        setPlans(fetchedPlans);
-        const rsvpsDict: Record<string, PlanRsvp[]> = {};
-        for (const p of fetchedPlans) {
-          try {
-            rsvpsDict[p.id] = await getPlanRsvps(p.id);
-          } catch (e) {
-            // Ignore error fetching individual plan rsvp
-          }
-        }
-        setPlanRsvps(rsvpsDict);
-      })
-      .catch(() => setPlans([]))
-      .finally(() => setPlansLoading(false));
-  }, [id]);
-
-  useEffect(() => {
-    loadPlans();
-  }, [loadPlans]);
-
-  const loadMembers = useCallback(() => {
-    if (!id) return;
-    setMembersLoading(true);
-    getCircleDetails(id)
-      .then((details) => setMembers(details.members))
-      .catch(() => setMembers([]))
-      .finally(() => setMembersLoading(false));
-  }, [id]);
-
-  useEffect(() => {
-    loadMembers();
-  }, [loadMembers]);
-
-  const handleCreatePlan = async () => {
-    if (!id || creatingPlan) return;
-    if (!planTitle.trim() || !planDate.trim()) {
-      toast.show('Add a title and date for the plan.', 'error');
-      return;
-    }
-
-    setCreatingPlan(true);
+  async function remove() {
+    const target = removing;
+    setRemoving(null);
+    if (!target) return;
     try {
-      await createPlan(id, {
-        title: planTitle.trim(),
-        date: planDate.trim(),
-        time: planTime.trim(),
-        location: planLocation.trim(),
-        tag: circle?.name ?? '',
-      });
-      setPlanTitle('');
-      setPlanDate('');
-      setPlanTime('');
-      setPlanLocation('');
-      setShowPlanForm(false);
-      await loadPlans();
-    } catch (err: any) {
-      toast.show(err?.message ?? 'Could not create plan. Try again.', 'error');
-    } finally {
-      setCreatingPlan(false);
+      await removeMember(id, target.id);
+      toast.show(`${target.name} was removed`, 'success');
+      load();
+      refresh();
+    } catch (e: any) {
+      toast.show(e?.message ?? 'Could not remove them. Try again.', 'error');
     }
-  };
-
-  const handleRsvp = async (planId: string, status: 'in' | 'out') => {
-    if (rsvpingPlanId) return;
-    setRsvpingPlanId(planId);
-    try {
-      await rsvpPlan(planId, status);
-      await loadPlans();
-    } catch (err: any) {
-      toast.show(err?.message ?? 'Could not RSVP. Try again.', 'error');
-    } finally {
-      setRsvpingPlanId(null);
-    }
-  };
-
-  const handleSearchUsers = async () => {
-    const query = memberQuery.trim();
-    if (query.length < 2) {
-      toast.show('Type at least 2 characters.', 'error');
-      return;
-    }
-
-    setUserSearchLoading(true);
-    try {
-      setUserResults(await searchUsers(query));
-    } catch (err: any) {
-      toast.show(err?.message ?? 'Could not search users.', 'error');
-    } finally {
-      setUserSearchLoading(false);
-    }
-  };
-
-  const handleAddMember = async (user: AuthUser) => {
-    if (!id || addingUserId) return;
-
-    setAddingUserId(user.id);
-    try {
-      await addCircleMember(id, user.username);
-      toast.show(`${user.name} is now in ${circle?.name ?? 'this circle'}.`, 'success');
-      setMemberQuery('');
-      setUserResults([]);
-      loadMembers();
-    } catch (err: any) {
-      toast.show(err?.message ?? 'Could not add member', 'error');
-    } finally {
-      setAddingUserId(null);
-    }
-  };
-
-  if (!circle) {
-    return (
-      <SafeAreaView style={styles.safe} edges={['top']}>
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={24} color={Colors.navy} />
-          </Pressable>
-        </View>
-        <View style={styles.center}>
-          <ActivityIndicator color={Colors.violet} />
-        </View>
-      </SafeAreaView>
-    );
   }
 
-  const inviteLink = circle.inviteToken
-    ? `mycircles.app/invite/${circle.inviteToken}`
-    : null;
+  const load = useCallback(() => {
+    setFailed(false);
+    getCircleDetails(id).then(setDetails).catch(() => setFailed(true));
+  }, [id]);
+  useFocusEffect(load); // also after changing your profile here
 
+  async function changeCover() {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [4, 5], quality: 0.8 });
+    if (result.canceled) return;
+    setPainting(true);
+    try {
+      setDetails(await setCircleCover(id, result.assets[0].uri));
+      await refresh();
+    } catch (e: any) {
+      toast.show(e?.message ?? 'Cover not saved. Try again.', 'error');
+    } finally {
+      setPainting(false);
+    }
+  }
+
+  async function leave() {
+    setBusy(true);
+    try {
+      await deleteCircle(id);
+      await refresh();
+      router.replace('/(tabs)/circles');
+    } catch (e: any) {
+      toast.show(e?.message ?? 'That did not work. Try again.', 'error');
+    } finally {
+      setBusy(false);
+      setLeaving(false);
+    }
+  }
+
+  const owner = Boolean(circle?.isOwner);
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={24} color={Colors.navy} />
-        </Pressable>
-        <View style={styles.headerMeta}>
-          <View style={styles.headerTitleRow}>
-            <Image 
-              source={CIRCLE_ICONS[circle.emoji as keyof typeof CIRCLE_ICONS] || CIRCLE_ICONS['circle_house']}
-              style={styles.headerCircleIcon}
-            />
-            <Text style={styles.circleName}>{circle.name}</Text>
+    <View style={{ flex: 1, backgroundColor: Ink.white }}>
+      <Backdrop circle={circle} dim={0.6} />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
+        <View style={{ height: Math.min(460, height * 0.52) }}>
+          <Cover circle={circle} />
+          <LinearGradient pointerEvents="none" colors={['rgba(10,8,14,0.35)', 'rgba(10,8,14,0)', 'rgba(10,8,14,0.6)', 'rgba(10,8,14,0.9)']} locations={[0, 0.35, 0.78, 1]} style={StyleSheet.absoluteFill} />
+          <View style={[s.heroBar, { paddingTop: insets.top + 8 }]}>
+            <IconButton icon="chevron-back" label="Back" size={22} back="rgba(10,8,14,0.45)" onPress={goBack} />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <IconButton icon={painting ? 'hourglass-outline' : 'camera-outline'} label="Change cover photo" size={21} back="rgba(10,8,14,0.45)" disabled={painting} onPress={changeCover} />
+              <IconButton icon="chatbubble-outline" label="Open chat" size={20} back="rgba(10,8,14,0.45)" onPress={() => router.replace(`/circle/${id}/chat`)} />
+            </View>
           </View>
-          <Text style={styles.memberCount}>{circle.memberCount} members</Text>
+          <View style={s.heroWords}>
+            <T as="title" style={{ textAlign: 'center', fontSize: 38, lineHeight: 41 }}>{circle?.name ?? ''}</T>
+            <T color={Ink.soft}>{circle ? `${circle.memberCount} ${circle.memberCount === 1 ? 'person' : 'people'}` : ''}</T>
+          </View>
         </View>
-        <View style={styles.headerActions}>
-          {inviteLink && (
-            <Pressable
-              style={styles.actionBtn}
-              onPress={() =>
-                Share.share({
-                  message: `Join my circle "${circle.name}" on My Circles!\n${inviteLink}`,
-                })
-              }
-            >
-              <Ionicons name="share-outline" size={22} color={Colors.violet} />
+        <View style={[s.tabs, glass]}>
+          {['Plans', 'People'].map((name) => (
+            <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected: tab === name }} onPress={() => setTab(name)}
+              style={[s.tab, tab === name && { backgroundColor: Ink.text }]}>
+              <T as="label" color={tab === name ? Ink.white : Ink.text}>{name}</T>
             </Pressable>
-          )}
-          <Pressable
-            style={styles.actionBtn}
-            onPress={() => router.push(`/circle/${id}/chat`)}
-          >
-            <Ionicons name="chatbubble-outline" size={22} color={Colors.navy} />
-          </Pressable>
+          ))}
         </View>
-      </View>
-
-      {/* Tabs */}
-      <View style={styles.tabsRow}>
-        {TABS.map((tab) => (
-          <Pressable
-            key={tab}
-            onPress={() => setActiveTab(tab)}
-            style={[styles.tab, activeTab === tab && styles.tabActive]}
-          >
-            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
-              {tab}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* ── Plans tab ── */}
-        {activeTab === 'Plans' && (
-          <View style={styles.section}>
-            <View style={styles.sectionTopRow}>
-              <Text style={styles.sectionTitle}>Plans</Text>
-              <Pressable
-                style={styles.smallAddBtn}
-                onPress={() => setShowPlanForm((current) => !current)}
-              >
-                <Ionicons name={showPlanForm ? 'close' : 'add'} size={16} color={Colors.white} />
-                <Text style={styles.smallAddText}>{showPlanForm ? 'Cancel' : 'New plan'}</Text>
-              </Pressable>
-            </View>
-
-            {showPlanForm && (
-              <View style={styles.planForm}>
-                <TextInput
-                  value={planTitle}
-                  onChangeText={setPlanTitle}
-                  placeholder="Plan title"
-                  placeholderTextColor={Colors.mutedLight}
-                  style={styles.formInput}
-                />
-                <TextInput
-                  value={planDate}
-                  onChangeText={setPlanDate}
-                  placeholder="Date, e.g. Sat, Jul 4"
-                  placeholderTextColor={Colors.mutedLight}
-                  style={styles.formInput}
-                />
-                <View style={styles.formSplitRow}>
-                  <TextInput
-                    value={planTime}
-                    onChangeText={setPlanTime}
-                    placeholder="Time"
-                    placeholderTextColor={Colors.mutedLight}
-                    style={[styles.formInput, styles.formHalfInput]}
-                  />
-                  <TextInput
-                    value={planLocation}
-                    onChangeText={setPlanLocation}
-                    placeholder="Location"
-                    placeholderTextColor={Colors.mutedLight}
-                    style={[styles.formInput, styles.formHalfInput]}
-                  />
-                </View>
-                <Pressable
-                  style={styles.createPlanBtn}
-                  onPress={handleCreatePlan}
-                  disabled={creatingPlan}
-                >
-                  {creatingPlan ? (
-                    <ActivityIndicator color={Colors.white} size="small" />
-                  ) : (
-                    <>
-                      <Ionicons name="calendar-outline" size={16} color={Colors.white} />
-                      <Text style={styles.createPlanText}>Create plan</Text>
-                    </>
-                  )}
-                </Pressable>
-              </View>
-            )}
-
-            {plansLoading ? (
-              <ActivityIndicator color={Colors.violet} style={styles.loader} />
-            ) : plans.length === 0 ? (
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyEmoji}>🗓️</Text>
-                <Text style={styles.emptyTitle}>No plans yet</Text>
-                <Text style={styles.emptyText}>
-                  Create a plan for your circle to start coordinating!
-                </Text>
-                <Pressable
-                  style={styles.addPlanBtn}
-                  onPress={() => setShowPlanForm(true)}
-                >
-                  <Ionicons name="add" size={16} color={Colors.white} />
-                  <Text style={styles.addPlanText}>Add a plan</Text>
-                </Pressable>
-              </View>
-            ) : (
-              plans.map((plan) => {
-                const rsvps = planRsvps[plan.id] || [];
-                const inRsvps = rsvps.filter((r) => r.status === 'in');
-                const myRsvp = user ? rsvps.find(r => r.user_id === user.id)?.status : null;
-                return (
-                  <View key={plan.id} style={styles.planCard}>
-                    <View style={styles.planIconBox}>
-                      <Ionicons name="calendar" size={20} color={Colors.violet} />
-                    </View>
-                    <View style={styles.planInfo}>
-                      <Text style={styles.planTitle}>{plan.title}</Text>
-                      <Text style={styles.planMeta}>
-                        {plan.date}{plan.time ? ` · ${plan.time}` : ''}
-                        {plan.location ? `\n📍 ${plan.location}` : ''}
-                      </Text>
-                      
-                      {inRsvps.length > 0 && (
-                        <View style={styles.rsvpAvatarsRow}>
-                          {inRsvps.slice(0, 5).map((r, i) => (
-                            <View key={r.user_id} style={[styles.rsvpAvatarWrap, { marginLeft: i > 0 ? -10 : 0 }]}>
-                              <Image 
-                                source={USER_AVATARS[`avatar_${r.gradient_index + 1}` as keyof typeof USER_AVATARS] || USER_AVATARS['avatar_1']} 
-                                style={styles.rsvpAvatar} 
-                              />
-                            </View>
-                          ))}
-                          {inRsvps.length > 5 && (
-                            <View style={[styles.rsvpAvatarWrap, styles.rsvpAvatarMoreWrap, { marginLeft: -10 }]}>
-                              <Text style={styles.rsvpAvatarMore}>+{inRsvps.length - 5}</Text>
-                            </View>
-                          )}
-                        </View>
-                      )}
-
-                      <View style={styles.rsvpRow}>
-                        <Pressable
-                          style={[styles.rsvpInBtn, myRsvp === 'in' && styles.rsvpBtnActive]}
-                          onPress={() => handleRsvp(plan.id, 'in')}
-                          disabled={rsvpingPlanId === plan.id}
-                        >
-                          <Text style={[styles.rsvpInText, myRsvp === 'in' && styles.rsvpTextActive]}>I'm in</Text>
-                        </Pressable>
-                        <Pressable
-                          style={[styles.rsvpOutBtn, myRsvp === 'out' && styles.rsvpBtnActive]}
-                          onPress={() => handleRsvp(plan.id, 'out')}
-                          disabled={rsvpingPlanId === plan.id}
-                        >
-                          <Text style={[styles.rsvpOutText, myRsvp === 'out' && styles.rsvpTextActive]}>Can't make it</Text>
-                        </Pressable>
-                      </View>
-                    </View>
+        <View style={s.body}>
+          {tab === 'Plans' ? <Plans id={id} /> : (
+            <>
+              {me && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Change who you are here" onPress={() => router.push({ pathname: '/modal/circle-profile', params: { id } })}
+                  style={({ pressed }) => [s.card, glass, s.me, pressed && { opacity: 0.8 }]}>
+                  <Face face={asFace(me)} size={56} />
+                  <View style={{ flex: 1 }}>
+                    <T as="heading" numberOfLines={1}>You're {me.name} here</T>
+                    <T as="small" color={Ink.soft}>{me.hasCircleProfile ? 'Only this circle sees this name and photo.' : 'Use a different name and photo for this circle.'}</T>
                   </View>
-                );
-              })
-            )}
-          </View>
-        )}
-
-        {/* ── People tab ── */}
-        {activeTab === 'People' && (
-          <View style={styles.section}>
-            <View style={styles.searchCard}>
-              <Text style={styles.searchTitle}>Members</Text>
-              {membersLoading ? (
-                <ActivityIndicator color={Colors.violet} />
-              ) : members.length === 0 ? (
-                <Text style={styles.inviteText}>No members loaded yet.</Text>
-              ) : (
-                <View style={styles.userResults}>
-                  {members.map((member) => (
-                    <View key={member.id} style={styles.userRow}>
-                      <View style={styles.userAvatarWrapper}>
-                        <Image 
-                          source={USER_AVATARS[member.avatarId as keyof typeof USER_AVATARS] || USER_AVATARS['avatar_1']} 
-                          style={styles.userAvatarImg} 
-                        />
-                      </View>
-                      <View style={styles.userMeta}>
-                        <Text style={styles.userName}>{member.name}</Text>
-                        <Text style={styles.userUsername}>{member.username}</Text>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              )}
-            </View>
-
-            <View style={styles.inviteCard}>
-              <View style={styles.inviteContent}>
-                <Ionicons name="person-add-outline" size={24} color={Colors.violet} />
-                <Text style={styles.inviteTitle}>Invite people</Text>
-                <Text style={styles.inviteText}>
-                  {inviteLink
-                    ? `Share your invite link:\n${inviteLink}`
-                    : 'No invite link available yet.'}
-                </Text>
-                {inviteLink && (
-                  <Pressable
-                    style={styles.copyBtn}
-                    onPress={() =>
-                      Share.share({
-                        message: `Join my circle "${circle.name}" on My Circles!\n${inviteLink}`,
-                      })
-                    }
-                  >
-                    <Ionicons name="share-outline" size={14} color={Colors.white} />
-                    <Text style={styles.copyBtnText}>Share Invite</Text>
-                  </Pressable>
-                )}
-              </View>
-            </View>
-
-            <View style={styles.searchCard}>
-              <Text style={styles.searchTitle}>Add by username</Text>
-              <View style={styles.searchRow}>
-                <TextInput
-                  value={memberQuery}
-                  onChangeText={setMemberQuery}
-                  placeholder="@username"
-                  placeholderTextColor={Colors.mutedLight}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  style={styles.searchInput}
-                  returnKeyType="search"
-                  onSubmitEditing={handleSearchUsers}
-                />
-                <Pressable
-                  style={styles.searchBtn}
-                  onPress={handleSearchUsers}
-                  disabled={userSearchLoading}
-                >
-                  {userSearchLoading ? (
-                    <ActivityIndicator color={Colors.white} size="small" />
-                  ) : (
-                    <Ionicons name="search" size={17} color={Colors.white} />
-                  )}
+                  <Ionicons name="chevron-forward" size={20} color={Ink.soft} />
                 </Pressable>
-              </View>
-
-              {userResults.length > 0 && (
-                <View style={styles.userResults}>
-                  {userResults.map((user) => (
-                    <View key={user.id} style={styles.userRow}>
-                      <View style={styles.userAvatarWrapper}>
-                        <Image 
-                          source={USER_AVATARS[user.avatarId as keyof typeof USER_AVATARS] || USER_AVATARS['avatar_1']} 
-                          style={styles.userAvatarImg} 
-                        />
-                      </View>
-                      <View style={styles.userMeta}>
-                        <Text style={styles.userName}>{user.name}</Text>
-                        <Text style={styles.userUsername}>{user.username}</Text>
-                      </View>
-                      <Pressable
-                        style={styles.addMemberBtn}
-                        onPress={() => handleAddMember(user)}
-                        disabled={addingUserId === user.id}
-                      >
-                        {addingUserId === user.id ? (
-                          <ActivityIndicator color={Colors.white} size="small" />
-                        ) : (
-                          <Text style={styles.addMemberText}>Add</Text>
-                        )}
-                      </Pressable>
-                    </View>
-                  ))}
-                </View>
               )}
-            </View>
-          </View>
-        )}
+              <Invite id={id} name={circle?.name ?? ''} token={details?.inviteToken} memberIds={members.map((m) => m.id)} />
+              <View style={[s.card, glass]}>
+                <T as="heading">Who's here</T>
+                {failed && <Button label="Could not load. Try again" kind="glass" onPress={load} />}
+                {!details && !failed && <ActivityIndicator color={Ink.text} />}
+                {members.map((m) => (
+                  <Person key={m.id} user={m} note={m.isOwner ? 'Started this circle' : undefined}>
+                    {m.id !== user?.id && <IconButton icon="ellipsis-horizontal" label={`Options for ${m.name}`} size={20} onPress={() => setAbout(m)} />}
+                  </Person>
+                ))}
+              </View>
+              <Pressable accessibilityRole="button" onPress={() => setLeaving(true)} style={{ minHeight: 48, justifyContent: 'center' }}>
+                <T as="label" color={Ink.danger}>{owner ? 'Delete circle' : 'Leave circle'}</T>
+              </Pressable>
+            </>
+          )}
+        </View>
       </ScrollView>
-    </SafeAreaView>
+      <ActionMenu title={about?.name ?? ''} actions={menu} onClose={() => setAbout(null)} />
+      {safety}
+      <Confirm open={Boolean(removing)} title={`Remove ${removing?.name}?`} action="Remove" onYes={remove} onNo={() => setRemoving(null)}
+        text="They will stop seeing this circle, and the old invite link will stop working." />
+      <Confirm open={leaving} busy={busy} onNo={() => setLeaving(false)} onYes={leave} action={owner ? 'Delete' : 'Leave'}
+        title={owner ? `Delete ${circle?.name}?` : `Leave ${circle?.name}?`}
+        text={owner ? 'Every message, photo and plan will be gone for everyone. You cannot undo this.' : 'You will stop seeing its messages. You need a new invite to come back.'} />
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F8F9FE' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+function Person({ user, note, children }: { user: AuthUser; note?: string; children?: React.ReactNode }) {
+  const line = [user.username, note].filter(Boolean).join(', ');
+  return (
+    <View style={s.person}>
+      <Face face={asFace(user)} size={48} />
+      <View style={{ flex: 1 }}>
+        <T as="label" numberOfLines={1}>{user.name}</T>
+        {line ? <T as="small" color={Ink.soft} numberOfLines={1}>{line}</T> : null}
+      </View>
+      {children}
+    </View>
+  );
+}
 
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: Colors.white,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
-    gap: 12,
-  },
-  backBtn: { padding: 4 },
-  headerMeta: { flex: 1, gap: 2 },
-  headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  headerCircleIcon: { width: 22, height: 22, resizeMode: 'contain' },
-  circleName: { fontSize: 16, fontWeight: Typography.bold, color: Colors.navy },
-  memberCount: { fontSize: 12, color: Colors.muted },
-  headerActions: { flexDirection: 'row', gap: 12 },
-  actionBtn: { padding: 4 },
+function Invite({ id, name, token, memberIds }: { id: string; name: string; token?: string; memberIds: string[] }) {
+  const toast = useToast();
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<AuthUser[] | null>(null);
+  const [sent, setSent] = useState<string[]>([]);
+  const [busy, setBusy] = useState('');
+  const link = token ? inviteLinkFor(token) : null;
 
-  tabsRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    backgroundColor: Colors.white,
-    gap: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
-  },
-  tab: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-  },
-  tabActive: { backgroundColor: Colors.violet },
-  tabText: { fontSize: 13, color: Colors.muted, fontWeight: Typography.medium },
-  tabTextActive: { color: Colors.white, fontWeight: Typography.bold },
+  useEffect(() => {
+    const q = query.trim();
+    if (q.replace('@', '').length < 2) return setFound(null);
+    let live = true;
+    const timer = setTimeout(() => searchUsers(q).then((r) => live && setFound(r)).catch(() => live && setFound([])), 350);
+    return () => { live = false; clearTimeout(timer); };
+  }, [query]);
 
-  content: { padding: 20, paddingBottom: 100 },
-  section: { gap: 12 },
-  loader: { marginTop: 40 },
-  sectionTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  sectionTitle: {
-    color: Colors.navy,
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  smallAddBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: Colors.violet,
-    borderRadius: 11,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-  },
-  smallAddText: {
-    color: Colors.white,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  planForm: {
-    backgroundColor: Colors.white,
-    borderRadius: 16,
-    padding: 14,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: '#ECEAF5',
-  },
-  formInput: {
-    minHeight: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 12,
-    color: Colors.navy,
-    fontSize: 14,
-    backgroundColor: '#FAF8FF',
-  },
-  formSplitRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  formHalfInput: {
-    flex: 1,
-  },
-  createPlanBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    minHeight: 44,
-    borderRadius: 12,
-    backgroundColor: Colors.violet,
-  },
-  createPlanText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
-  },
+  async function share() {
+    const message = `Join ${name} on My Circles: ${link}`;
+    try {
+      await Share.share({ message });
+    } catch (e: any) {
+      if (e?.name === 'AbortError') return; // they closed the share sheet
+      try { await (navigator as any).clipboard.writeText(link); toast.show('Link copied', 'success'); }
+      catch { toast.show('Press and hold the link to copy it.', 'info'); }
+    }
+  }
+  async function invite(user: AuthUser) {
+    setBusy(user.id);
+    try {
+      await addCircleMember(id, user.username);
+      setSent((prev) => [...prev, user.id]);
+    } catch (e: any) {
+      toast.show(e?.message ?? 'Invite not sent. Try again.', 'error');
+    } finally {
+      setBusy('');
+    }
+  }
+  return (
+    <View style={[s.card, glass]}>
+      <T as="heading">Invite people</T>
+      {link && <T as="small" color={Ink.soft} selectable>{link}</T>}
+      <Button label="Share invite link" icon="share-outline" onPress={share} disabled={!link} />
+      <T as="small" color={Ink.soft}>The link works for up to 7 days.</T>
+      <Field label="Or find them by username" value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} placeholder="@wanjiku" />
+      {found?.length === 0 && <T as="small" color={Ink.soft}>Nobody has that username. Share the link instead.</T>}
+      {found?.map((user) => (
+        <Person key={user.id} user={user}>
+          {memberIds.includes(user.id) ? <T as="small" color={Ink.soft}>Already here</T>
+            : sent.includes(user.id) ? <T as="small" color={Ink.soft}>Invited</T>
+              : <Button label="Invite" busy={busy === user.id} onPress={() => invite(user)} style={{ minHeight: 44, paddingHorizontal: 18 }} />}
+        </Person>
+      ))}
+    </View>
+  );
+}
 
-  // Empty state
-  emptyState: {
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 40,
-    backgroundColor: Colors.white,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#ECEAF5',
-    padding: 24,
-  },
-  emptyEmoji: { fontSize: 36 },
-  emptyTitle: { fontSize: 18, fontWeight: '800', color: Colors.navy },
-  emptyText: { fontSize: 13, color: Colors.muted, textAlign: 'center', lineHeight: 19 },
-  addPlanBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: Colors.violet,
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    borderRadius: 12,
-    marginTop: 4,
-  },
-  addPlanText: { color: Colors.white, fontSize: 13, fontWeight: '700' },
+function Plans({ id }: { id: string }) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [rsvps, setRsvps] = useState<Record<string, PlanRsvp[]>>({});
+  const [failed, setFailed] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState({ title: '', date: '', time: '', location: '' });
+  const [busy, setBusy] = useState('');
+  const set = (key: keyof typeof draft) => (value: string) => setDraft((d) => ({ ...d, [key]: value }));
 
-  // Plan cards
-  planCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    backgroundColor: Colors.white,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#ECEAF5',
-  },
-  planIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#EDE8FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  planInfo: { flex: 1, gap: 3 },
-  planTitle: { fontSize: 15, fontWeight: '700', color: Colors.navy },
-  planMeta: { fontSize: 12, color: Colors.muted, lineHeight: 17 },
-  rsvpRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 10,
-  },
-  rsvpInBtn: {
-    borderRadius: 10,
-    backgroundColor: '#DCFCE7',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-  },
-  rsvpInText: {
-    color: '#15803D',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  rsvpOutBtn: {
-    borderRadius: 10,
-    backgroundColor: '#F3F4F6',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-  },
-  rsvpOutText: {
-    color: Colors.muted,
-    fontSize: 12,
-    fontWeight: '800',
-  },
+  const load = useCallback(async () => {
+    try {
+      const list = await getCirclePlans(id);
+      const answers = await Promise.all(list.map((p) => getPlanRsvps(p.id).catch(() => [])));
+      setRsvps(Object.fromEntries(list.map((p, i) => [p.id, answers[i]])));
+      setPlans([...list].reverse());
+      setFailed(false);
+    } catch { setFailed(true); }
+  }, [id]);
+  useEffect(() => { load(); }, [load]);
 
-  // Invite card
-  inviteCard: {
-    backgroundColor: Colors.white,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#ECEAF5',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 1,
-  },
-  inviteContent: {
-    padding: 24,
-    alignItems: 'center',
-    gap: 10,
-  },
-  inviteTitle: { fontSize: 18, fontWeight: '800', color: Colors.navy },
-  inviteText: {
-    fontSize: 13,
-    color: Colors.muted,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  copyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: Colors.violet,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 12,
-    marginTop: 4,
-  },
-  copyBtnText: { color: Colors.white, fontSize: 13, fontWeight: '700' },
-  searchCard: {
-    backgroundColor: Colors.white,
-    borderRadius: 18,
-    padding: 16,
-    gap: 12,
-    borderWidth: 1,
-    borderColor: '#ECEAF5',
-  },
-  searchTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: Colors.navy,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  searchInput: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 14,
-    color: Colors.navy,
-    fontSize: 14,
-    backgroundColor: '#FAF8FF',
-  },
-  searchBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 12,
-    backgroundColor: Colors.violet,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  userResults: {
-    gap: 10,
-  },
-  userRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
-  },
-  userAvatarWrapper: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    overflow: 'hidden',
-    backgroundColor: '#E5E7EB',
-  },
-  userAvatarImg: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  userMeta: {
-    flex: 1,
-    gap: 2,
-  },
-  userName: {
-    color: Colors.navy,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  userUsername: {
-    color: Colors.muted,
-    fontSize: 12,
-  },
-  addMemberBtn: {
-    minWidth: 58,
-    minHeight: 34,
-    borderRadius: 10,
-    backgroundColor: Colors.violet,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  addMemberText: {
-    color: Colors.white,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  rsvpAvatarsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 10,
-  },
-  rsvpAvatarWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    backgroundColor: '#F3F4F6',
-    overflow: 'hidden',
-  },
-  rsvpAvatarMoreWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.navy,
-  },
-  rsvpAvatar: {
-    width: '100%',
-    height: '100%',
-  },
-  rsvpAvatarMore: {
-    color: Colors.white,
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  rsvpBtnActive: {
-    backgroundColor: Colors.navy,
-    borderColor: Colors.navy,
-  },
-  rsvpTextActive: {
-    color: Colors.white,
-  },
+  async function add() {
+    setBusy('new');
+    try {
+      await createPlan(id, draft);
+      setDraft({ title: '', date: '', time: '', location: '' });
+      setAdding(false);
+      await load();
+    } catch (e: any) {
+      toast.show(e?.message ?? 'Plan not saved. Try again.', 'error');
+    } finally { setBusy(''); }
+  }
+  async function answer(plan: Plan, status: 'in' | 'out' | 'maybe') {
+    setBusy(plan.id);
+    try { await rsvpPlan(plan.id, status); await load(); }
+    catch (e: any) { toast.show(e?.message ?? 'Answer not saved. Try again.', 'error'); }
+    finally { setBusy(''); }
+  }
+
+  if (failed) return <Button label="Could not load plans. Try again" kind="glass" onPress={load} />;
+  if (!plans) return <ActivityIndicator color={Ink.text} style={{ marginTop: 30 }} />;
+  return (
+    <>
+      {adding ? (
+        <View style={[s.card, glass]}>
+          <Field label="What's the plan?" value={draft.title} onChangeText={set('title')} placeholder="Nyama choma" autoFocus maxLength={80} />
+          <Field label="Day" value={draft.date} onChangeText={set('date')} placeholder="Saturday 2 January" maxLength={40} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 2 }}><Field label="Time" value={draft.time} onChangeText={set('time')} placeholder="3pm" maxLength={20} /></View>
+            <View style={{ flex: 3 }}><Field label="Place" value={draft.location} onChangeText={set('location')} placeholder="Kenyatta Market" maxLength={60} /></View>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button label="Cancel" kind="glass" onPress={() => setAdding(false)} style={{ flex: 1}} />
+            <Button label="Add plan" busy={busy === 'new'} disabled={!draft.title.trim() || !draft.date.trim()} onPress={add} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : <Button label="New plan" icon="add" onPress={() => setAdding(true)} />}
+
+      {plans.length === 0 && !adding && (
+        <View style={{ alignItems: 'center', gap: 6, padding: 20 }}>
+          <T as="heading">Nothing planned yet</T>
+          <T color={Ink.soft} style={{ textAlign: 'center' }}>Add a plan and everyone can say if they're in.</T>
+        </View>
+      )}
+      {plans.map((plan) => {
+        const all = rsvps[plan.id] ?? [];
+        // Whoever made the plan counts as in, even before they tap anything.
+        const mine = all.find((r) => r.user_id === user?.id)?.status ?? (user && plan.memberIds.includes(user.id) ? 'in' : undefined);
+        const going = all.filter((r) => r.status === 'in');
+        const count = plan.memberIds.filter(Boolean).length;
+        return (
+          <View key={plan.id} style={[s.card, glass]}>
+            <View style={{ gap: 3 }}>
+              <T as="heading">{plan.title}</T>
+              <T as="label">{[plan.date, plan.time].filter(Boolean).join(', ')}</T>
+              {plan.location ? <T color={Ink.soft}>{plan.location}</T> : null}
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              {going.slice(0, 5).map((r, i) => <View key={r.user_id} style={{ marginLeft: i ? -8 : 0 }}><Face face={{ initials: r.initials, gradientIndex: r.gradient_index, avatarId: r.avatar_id ?? undefined, photoUri: r.photoUri }} size={32} edge={Ink.white} /></View>)}
+              <T as="small" color={Ink.soft} style={{ marginLeft: going.length ? 8 : 0 }}>{count === 0 ? 'Nobody is in yet' : `${count} in`}</T>
+            </View>
+            <View style={[s.answers, glass]}>
+              {([['in', 'Going', 'checkmark-circle'], ['out', 'Not going', 'close-circle'], ['maybe', 'Maybe', 'help-circle']] as const).map(([value, label, icon]) => {
+                const on = mine === value;
+                return (
+                  <Pressable key={value} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: on }} disabled={busy === plan.id}
+                    onPress={() => answer(plan, value)} style={[s.answer, on && { backgroundColor: Ink.text }]}>
+                    <Ionicons name={icon} size={18} color={on ? (value === 'in' ? '#178A45' : Ink.white) : Ink.soft} />
+                    <T as="label" color={on ? (value === 'in' ? '#157A3E' : Ink.white) : Ink.text} style={{ fontSize: 14 }}>{label}</T>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
+const s = StyleSheet.create({
+  heroBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 14 },
+  heroWords: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', gap: 4, paddingHorizontal: 24, paddingBottom: 20 },
+  tabs: { flexDirection: 'row', alignSelf: 'center', borderRadius: 27, padding: 4 },
+  tab: { minHeight: 44, minWidth: 128, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  body: { padding: 16, gap: 14, width: '100%', maxWidth: 600, alignSelf: 'center' },
+  card: { gap: 14, borderRadius: 30, padding: 18 },
+  me: { flexDirection: 'row', alignItems: 'center' },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
+  answers: { flexDirection: 'row', borderRadius: 30, padding: 4 },
+  answer: { flex: 1, minHeight: 54, borderRadius: 26, alignItems: 'center', justifyContent: 'center', gap: 1 },
 });

@@ -1,112 +1,162 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getAuthToken } from '../data/authStorage';
+import { ChatMessage, deleteMessage, getBlocks, getMessages, getSocketTicket, markRead, postMessage } from '../data/api';
+
+export type { ChatMessage };
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
-const POLL_INTERVAL_MS = 5000;
+const PAGE = 100;
+// The socket delivers messages instantly. Polling only covers for it when it is down.
+const POLL_OFFLINE_MS = 5000;
+const POLL_CONNECTED_MS = 45000;
 
-export type ChatMessage = {
-  id: string;
-  circleId: string;
-  senderId: string;
-  senderName: string;
-  senderInitials: string;
-  senderGradient: number;
-  senderAvatarId?: string;
-  type: 'text' | 'voice' | 'poll' | 'memory';
-  text?: string;
-  voiceDuration?: string;
-  memoryCaption?: string;
-  mediaId?: string;
-  timestamp: string;
-};
-
-async function fetchMessages(
-  circleId: string,
-  after?: string,
-): Promise<ChatMessage[]> {
-  if (!API_URL) return [];
-  const token = await getAuthToken();
-  const qs = after ? `?after=${encodeURIComponent(after)}` : '';
-  const res = await fetch(`${API_URL}/circles/${circleId}/messages${qs}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
-  if (!res.ok) return [];
-  return res.json();
+function merge(current: ChatMessage[], incoming: ChatMessage[]) {
+  if (incoming.length === 0) return current;
+  const byId = new Map(current.map((m) => [m.id, m]));
+  for (const message of incoming) {
+    // A late reply must not bring a deleted message back.
+    if (byId.get(message.id)?.type !== 'deleted') byId.set(message.id, message);
+  }
+  return [...byId.values()].sort((a, b) => a.seq - b.seq);
 }
 
-async function postMessage(
-  circleId: string,
-  text: string,
-  type: string = 'text',
-  memoryCaption?: string,
-  mediaId?: string,
-  voiceDuration?: string,
-): Promise<ChatMessage | null> {
-  if (!API_URL) return null;
-  const token = await getAuthToken();
-  const res = await fetch(`${API_URL}/circles/${circleId}/messages`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({ type, text, memoryCaption, mediaId, voiceDuration }),
-  });
-  if (!res.ok) return null;
-  return res.json();
-}
+const asDeleted = (m: ChatMessage): ChatMessage => ({
+  ...m, type: 'deleted', text: undefined, mediaId: undefined, mediaUrl: undefined, memoryCaption: undefined,
+});
 
 export function useMessages(circleId: string) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const lastTimestampRef = useRef<string | undefined>(undefined);
-  const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Highest seq loaded without a gap. Only fetches move it, never a send or a socket event,
+  // so another person's message can never be skipped.
+  const cursor = useRef(0);
+  // The server leaves blocked people out of history. Live messages reach everyone, so filter those here.
+  const blocked = useRef(new Set<string>());
 
-  // Initial load
   useEffect(() => {
-    let isMounted = true;
+    if (!circleId || !API_URL) { setIsLoading(false); return; }
+    let active = true;
+    let socket: WebSocket | null = null;
+    let connected = false;
+    let failures = 0;
+    let pollTimer: ReturnType<typeof setTimeout>;
+    let retryTimer: ReturnType<typeof setTimeout>;
+    let loaded = false;
+
+    getBlocks().then((list) => { blocked.current = new Set(list.map((b) => b.id)); }).catch(() => {});
+    setMessages([]);
     setIsLoading(true);
+    cursor.current = 0;
 
-    fetchMessages(circleId).then((msgs) => {
-      if (!isMounted) return;
-      setMessages(msgs);
-      if (msgs.length > 0) {
-        lastTimestampRef.current = msgs[msgs.length - 1].timestamp;
+    async function sync() {
+      try {
+        // The latest page first load (and on reconnect, to pick up deletions).
+        const latest = await getMessages(circleId);
+        if (!active) return;
+        const gap: ChatMessage[] = [];
+        if (loaded && latest.length > 0 && latest[0].seq > cursor.current) {
+          for (;;) {
+            const page = await getMessages(circleId, cursor.current, PAGE);
+            if (!active) return;
+            gap.push(...page);
+            if (page.length > 0) cursor.current = page[page.length - 1].seq;
+            if (page.length < PAGE) break;
+          }
+        }
+        if (latest.length > 0) cursor.current = Math.max(cursor.current, latest[latest.length - 1].seq);
+        loaded = true;
+        setMessages((prev) => {
+          const deleted = new Set(latest.filter((m) => m.type === 'deleted').map((m) => m.id));
+          return merge(prev.map((m) => (deleted.has(m.id) ? asDeleted(m) : m)), [...gap, ...latest]);
+        });
+        setError(null);
+      } catch {
+        if (active && !loaded) setError('Could not load messages. Trying again…');
+      } finally {
+        if (active) setIsLoading(false);
       }
-      setIsLoading(false);
-    });
+    }
 
-    return () => { isMounted = false; };
-  }, [circleId]);
+    function schedulePoll() {
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(async () => {
+        await sync();
+        if (active) schedulePoll();
+      }, connected ? POLL_CONNECTED_MS : POLL_OFFLINE_MS);
+    }
 
-  // Polling for new messages
-  useEffect(() => {
-    pollTimer.current = setInterval(async () => {
-      const newMsgs = await fetchMessages(circleId, lastTimestampRef.current);
-      if (newMsgs.length > 0) {
-        setMessages((prev) => [...prev, ...newMsgs]);
-        lastTimestampRef.current = newMsgs[newMsgs.length - 1].timestamp;
+    async function connect() {
+      try {
+        const { ticket } = await getSocketTicket(circleId);
+        if (!active) return;
+        socket = new WebSocket(
+          `${API_URL!.replace(/^http/, 'ws')}/circles/${circleId}/socket?ticket=${encodeURIComponent(ticket)}`,
+        );
+        socket.onopen = () => {
+          connected = true;
+          failures = 0;
+          sync(); // anything sent while we were connecting
+          schedulePoll();
+        };
+        socket.onmessage = (event) => {
+          try {
+            const data = JSON.parse(String(event.data));
+            if (data.event === 'message' && !blocked.current.has(data.message.senderId)) setMessages((prev) => merge(prev, [data.message]));
+            if (data.event === 'deleted') {
+              setMessages((prev) => prev.map((m) => (m.id === data.id ? asDeleted(m) : m)));
+            }
+          } catch { /* ignore anything that is not ours */ }
+        };
+        socket.onclose = retry;
+      } catch {
+        retry();
       }
-    }, POLL_INTERVAL_MS);
+    }
+
+    function retry() {
+      connected = false;
+      if (!active) return;
+      schedulePoll();
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(connect, Math.min(30000, 1000 * 2 ** failures++));
+    }
+
+    sync();
+    schedulePoll();
+    connect();
 
     return () => {
-      if (pollTimer.current) clearInterval(pollTimer.current);
+      active = false;
+      clearTimeout(pollTimer);
+      clearTimeout(retryTimer);
+      socket?.close();
     };
   }, [circleId]);
 
+  // Having the chat open counts as reading it.
+  const newest = messages.length > 0 ? messages[messages.length - 1].seq : 0;
+  useEffect(() => {
+    if (newest > 0) markRead(circleId, newest).catch(() => {});
+  }, [circleId, newest]);
+
+  // Throws when it fails, so the screen can keep what the person typed.
   const sendMessage = useCallback(
     async (text: string, type: string = 'text', memoryCaption?: string, mediaId?: string, voiceDuration?: string) => {
-      const msg = await postMessage(circleId, text, type, memoryCaption, mediaId, voiceDuration);
-      if (msg) {
-        setMessages((prev) => [...prev, msg]);
-        lastTimestampRef.current = msg.timestamp;
-      }
+      const message = await postMessage(circleId, { type, text, memoryCaption, mediaId, voiceDuration });
+      setMessages((prev) => merge(prev, [message]));
     },
     [circleId],
   );
 
-  return { messages, isLoading, sendMessage };
+  const removeMessage = useCallback(async (id: string) => {
+    await deleteMessage(id);
+    setMessages((prev) => prev.map((m) => (m.id === id ? asDeleted(m) : m)));
+  }, []);
+
+  const hideSender = useCallback((senderId: string) => {
+    blocked.current.add(senderId);
+    setMessages((prev) => prev.filter((m) => m.senderId !== senderId));
+  }, []);
+
+  return { hideSender, messages, isLoading, error, sendMessage, removeMessage };
 }

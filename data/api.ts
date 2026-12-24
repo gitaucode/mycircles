@@ -403,7 +403,7 @@ export type StoryItem = {
   from: Person; mine: boolean; seen: boolean; at: string; seenBy?: string[];
   free?: { startsAt: string; needed: number; joined: Person[]; planId?: string; going: boolean };
 };
-export type Ring = { circleId: string; count: number; unseen: number; latest: string };
+export type Ring = { circleId: string; count: number; unseen: number; latest: string; last: Person };
 export type FeedItem = { id: string; circleId: string; circleName: string; at: string } & (
   | { kind: 'moment'; title: string; photoCount: number; covers: string[] }
   | { kind: 'photo' | 'link' | 'text'; from: Person; photoUri?: string; url?: string; link?: LinkInfo; text?: string; reactions: Reaction[] });

@@ -137,6 +137,6 @@ const s = StyleSheet.create({
   dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: Ink.dot },
   list: { marginHorizontal: 16, borderRadius: 30, paddingVertical: 8, overflow: 'hidden', width: 'auto', maxWidth: 680 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 9, paddingHorizontal: 14 },
-  thumb: { width: 50, height: 50, borderRadius: 17, overflow: 'hidden' },
+  thumb: { width: 50, height: 50, borderRadius: 25, overflow: 'hidden' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 32, paddingBottom: 90 },
 });

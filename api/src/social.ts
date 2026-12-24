@@ -278,10 +278,10 @@ async function home(userId: string, origin: string, env: Env): Promise<Response>
     ).bind(userId, now).all<{ id: string; circle_id: string; circle_name: string; title: string; date_label: string; time_label: string; location: string; going: number }>(),
     feed(userId, '~', origin, env),
   ]);
-  const rings = new Map<string, { circleId: string; count: number; unseen: number; latest: string }>();
+  const rings = new Map<string, { circleId: string; count: number; unseen: number; latest: string; row: StoryRow }>();
   for (const row of stories) {
-    const ring = rings.get(row.circle_id) ?? { circleId: row.circle_id, count: 0, unseen: 0, latest: '' };
-    ring.count++; ring.latest = row.created_at;
+    const ring = rings.get(row.circle_id) ?? { circleId: row.circle_id, count: 0, unseen: 0, latest: '', row };
+    ring.count++; ring.latest = row.created_at; ring.row = row;
     if (!row.seen && row.user_id !== userId) ring.unseen++;
     rings.set(row.circle_id, ring);
   }
@@ -289,7 +289,8 @@ async function home(userId: string, origin: string, env: Env): Promise<Response>
   const free = stories.filter((row, i) => row.kind === 'free' && stories.findIndex((other) => other.id === row.id) === i);
   const joined = await joinersOf(free, userId, origin, env);
   return json({
-    stories: [...rings.values()].sort((a, b) => Number(b.unseen > 0) - Number(a.unseen > 0) || (a.latest < b.latest ? 1 : -1)),
+    stories: await Promise.all([...rings.values()].sort((a, b) => Number(b.unseen > 0) - Number(a.unseen > 0) || (a.latest < b.latest ? 1 : -1))
+      .map(async ({ row, ...ring }) => ({ ...ring, last: await person(row, origin, env) }))),
     free: await Promise.all(free.reverse().map((row) => mapStory(row, joined.get(`${row.id}|${row.circle_id}`), userId, origin, env))),
     plans: plans.map((p) => ({ id: p.id, circleId: p.circle_id, circleName: p.circle_name, title: p.title, when: [p.date_label, p.time_label].filter(Boolean).join(', '), location: p.location, going: p.going })),
     ...first,

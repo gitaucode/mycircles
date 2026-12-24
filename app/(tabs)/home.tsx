@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Sty
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Backdrop, Button, Cover, glass, IconButton, T } from '../../components/ui';
+import { Backdrop, Button, Cover, Face, glass, T } from '../../components/ui';
 import FeedCard from '../../components/FeedCard';
 import Pull from '../../components/Pull';
 import { Ink } from '../../constants/theme';
@@ -24,8 +24,10 @@ function Stories({ rings }: { rings: Ring[] }) {
         const circle = circles.find((c) => c.id === ring.circleId);
         if (!circle) return null;
         return (
-          <Pressable key={ring.circleId} accessibilityRole="button" accessibilityLabel={`${circle.name} story${ring.unseen ? `, ${ring.unseen} new` : ''}`} onPress={() => router.push(`/story/${ring.circleId}`)} style={s.story}>
-            <View style={[s.ring, { borderColor: ring.unseen ? Ink.text : 'rgba(255,255,255,0.25)' }]}><View style={s.disc}><Cover circle={circle} /></View></View>
+          <Pressable key={ring.circleId} accessibilityRole="button" accessibilityLabel={`${circle.name} story${ring.unseen ? `, ${ring.unseen} new` : ''}, last from ${ring.last.name}`} onPress={() => router.push(`/story/${ring.circleId}`)} style={s.story}>
+            <View style={[s.ring, { borderColor: ring.unseen ? Ink.text : 'rgba(255,255,255,0.25)' }]}><View style={s.disc}><Cover circle={circle} /></View>
+              <View style={s.who}><Face face={ring.last.face} size={30} edge={Ink.white} /></View>
+            </View>
             <T as="small" color={ring.unseen ? Ink.text : Ink.soft} numberOfLines={1} style={{ textAlign: 'center' }}>{circle.name}</T>
           </Pressable>
         );
@@ -139,8 +141,9 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', minHeight: 62, paddingLeft: 22, paddingRight: 16 },
   watch: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 44, paddingHorizontal: 17, borderRadius: 22 },
   story: { width: 78, alignItems: 'center', gap: 5 },
-  ring: { width: 78, height: 78, borderRadius: 29, borderWidth: 2.5, padding: 3 },
-  disc: { flex: 1, borderRadius: 22, overflow: 'hidden' },
+  ring: { width: 78, height: 78, borderRadius: 39, borderWidth: 2.5, padding: 3 },
+  who: { position: 'absolute', right: -5, bottom: -4 },
+  disc: { flex: 1, borderRadius: 35, overflow: 'hidden' },
   item: { paddingHorizontal: 14, paddingBottom: 16 },
   now: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, marginHorizontal: 14, paddingHorizontal: 16, borderRadius: 23 },
   live: { width: 8, height: 8, borderRadius: 4, backgroundColor: Ink.dot },

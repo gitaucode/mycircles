@@ -11,7 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { createPlan, deletePlan, getCirclePlans, getPlanRsvps, Plan, PlanRsvp, rsvpPlan } from '../data/api';
 import { useToast } from '../providers/ToastProvider';
 
-export default function Plans({ id, view, isOwner, askSong = '', startAdding = false }: { id: string; view: 'plans' | 'moments'; isOwner: boolean; askSong?: string; startAdding?: boolean }) {
+export default function Plans({ id, view, isOwner, reload = 0, askSong = '', startAdding = false }: { id: string; view: 'plans' | 'moments'; isOwner: boolean; reload?: number; askSong?: string; startAdding?: boolean }) {
   const { user } = useAuth();
   const toast = useToast();
   const [plans, setPlans] = useState<Plan[] | null>(null);
@@ -35,7 +35,7 @@ export default function Plans({ id, view, isOwner, askSong = '', startAdding = f
       setFailed(false);
     } catch { setFailed(true); }
   }, [id]);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { load(); }, [load, reload]));
 
   async function add() {
     if (!when) return;

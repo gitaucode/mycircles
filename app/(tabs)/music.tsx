@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Backdrop, Button, Cover, glass, T } from '../../components/ui';
+import Pull from '../../components/Pull';
 import { Ink } from '../../constants/theme';
 import { getPlaylists, Playlist } from '../../data/api';
 import { useCircles } from '../../hooks/useCircles';
@@ -12,13 +13,14 @@ export default function MusicScreen() {
   const { circles } = useCircles();
   const [lists, setLists] = useState<Playlist[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const load = useCallback(() => getPlaylists().then((l) => { setLists(l); setFailed(false); }).catch(() => setFailed(true)), []);
+  const load = useCallback(() => getPlaylists().then((l) => { setLists(l); setFailed(false); return true; }).catch(() => { setFailed(true); return false; }), []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
   const shown = (lists ?? []).flatMap((list) => { const circle = circles.find((c) => c.id === list.circleId); return circle ? [{ list, circle }] : []; });
   return (
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
       <Backdrop circle={{ coverUri: shown[0]?.list.thumbs[0], gradientIndex: 4 }} dim={0.42} />
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+        <Pull onRefresh={load}>
         <ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={Ink.text} />}>
           <View style={s.head}><T as="title" accessibilityRole="header">Music</T></View>
           {!lists && !failed && <ActivityIndicator color={Ink.text} style={{ marginTop: 60 }} />}
@@ -51,6 +53,7 @@ export default function MusicScreen() {
             </View>
           )}
         </ScrollView>
+        </Pull>
       </SafeAreaView>
     </View>
   );

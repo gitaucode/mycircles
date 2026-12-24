@@ -18,14 +18,16 @@ export function useCircles() {
   const [error, setError] = useState<Error | null>(null);
 
   const load = useCallback(async () => {
-    if (!hasApi) return;
+    if (!hasApi) return false;
     setIsLoading(true);
     try {
       const data = await getCircles();
       publish(data);
       setError(null);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err : new Error('Failed to load circles'));
+      return false;
     } finally {
       setIsLoading(false);
     }

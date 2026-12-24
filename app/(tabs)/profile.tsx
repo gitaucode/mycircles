@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Backdrop, Button, Cover, Confirm, Face, glass, T } from '../../components/ui';
+import Pull from '../../components/Pull';
 import { Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { getMyMoments, PastMoment } from '../../data/api';
@@ -11,10 +12,11 @@ import { useCircles } from '../../hooks/useCircles';
 
 export default function YouScreen() {
   const { user, logout } = useAuth();
-  const { circles } = useCircles();
+  const { circles, refresh } = useCircles();
   const [leaving, setLeaving] = useState(false);
   const [moments, setMoments] = useState<PastMoment[]>([]);
-  useFocusEffect(useCallback(() => { getMyMoments().then(setMoments).catch(() => {}); }, []));
+  const load = useCallback(() => getMyMoments().then((m) => { setMoments(m); return true; }).catch(() => false), []);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
   async function confirmLogout() {
     setLeaving(false);
@@ -26,6 +28,7 @@ export default function YouScreen() {
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
     <Backdrop circle={{ faces: user ? [user as any] : [], gradientIndex: user?.gradientIndex }} dim={0.38} />
     <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+      <Pull onRefresh={async () => { refresh(); return load(); }}>
       <ScrollView contentContainerStyle={s.page}>
         <Pressable accessibilityRole="button" accessibilityLabel="Change your photo" onPress={() => router.push('/modal/edit-avatar')}>
           <Face face={user} size={120} />
@@ -72,6 +75,7 @@ export default function YouScreen() {
           ))}
         </View>
       </ScrollView>
+      </Pull>
       <Confirm open={leaving} title="Log out?" text="Your circles and messages stay safe. You will stop getting notifications on this phone."
         action="Log out" onYes={confirmLogout} onNo={() => setLeaving(false)} />
     </SafeAreaView>

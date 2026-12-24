@@ -5,6 +5,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Backdrop, Button, Cover, glass, IconButton, T } from '../../components/ui';
 import FeedCard from '../../components/FeedCard';
+import Pull from '../../components/Pull';
 import { Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { ActiveMoment, FeedItem, getActiveMoments, getFeed, getHome, getInvites, Home, Ring } from '../../data/api';
@@ -71,7 +72,8 @@ export default function FeedScreen() {
       setHome(fresh);
       if (!paged.current) setNext(fresh.next); // keep your place once you have scrolled on
       setFailed(false);
-    } catch { setFailed(true); }
+      return true;
+    } catch { setFailed(true); return false; }
   }, []);
   useFocusEffect(useCallback(() => {
     load();
@@ -84,7 +86,7 @@ export default function FeedScreen() {
     try { const page = await getFeed(next); setMore((prev) => [...prev, ...page.items]); setNext(page.next); }
     catch { /* scrolling again retries */ } finally { loading.current = false; }
   }
-  const again = async () => { paged.current = false; setMore([]); refresh(); await load(); };
+  const again = async () => { refresh(); const fine = await load(); if (fine) { paged.current = false; setMore([]); await load(); } return fine; };
 
   const items = home ? [...home.items, ...more.filter((m) => !home.items.some((i) => i.id === m.id))] : [];
   const quiet = home && !items.length;
@@ -92,6 +94,7 @@ export default function FeedScreen() {
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
       <Backdrop circle={circles[0] ?? { gradientIndex: 0 }} dim={0.44} />
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+        <Pull onRefresh={again}>
         <FlatList data={items} keyExtractor={(i) => i.id} onEndReached={older} onEndReachedThreshold={1} showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={false} onRefresh={again} tintColor={Ink.text} />}
           contentContainerStyle={s.page}
@@ -125,6 +128,7 @@ export default function FeedScreen() {
           }
           ListFooterComponent={items.length > 0 ? (next ? <ActivityIndicator color={Ink.text} style={{ margin: 24 }} />
             : <View style={{ alignItems: 'center', paddingVertical: 26, gap: 2 }}><T as="heading">You're all caught up</T><T color={Ink.soft}>Go and make something happen.</T></View>) : null} />
+        </Pull>
       </SafeAreaView>
     </View>
   );

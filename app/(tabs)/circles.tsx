@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Backdrop, Button, Cluster, Cover, glass, IconButton, T } from '../../components/ui';
+import Pull from '../../components/Pull';
 import { Font, Ink } from '../../constants/theme';
 import { Circle } from '../../data/mockData';
 import { useCircles } from '../../hooks/useCircles';
@@ -89,6 +90,7 @@ export default function CirclesScreen() {
           {circles.length > 1 && <IconButton icon={query === null ? 'search-outline' : 'close-outline'} label={query === null ? 'Search' : 'Close search'} back={Ink.glass} size={21} onPress={() => setQuery(query === null ? '' : null)} />}
           <IconButton icon="add" size={26} label="New circle" color={Ink.white} back={Ink.text} onPress={() => router.push('/modal/create-circle')} />
         </View>
+        <Pull onRefresh={refresh}>
         <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} tintColor={Ink.text} />}>
           {!none && query === null && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={cardWidth + GAP} scrollEventThrottle={32}
@@ -119,6 +121,7 @@ export default function CirclesScreen() {
             </View>
           )}
         </ScrollView>
+        </Pull>
       </SafeAreaView>
     </View>
   );

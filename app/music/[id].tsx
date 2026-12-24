@@ -5,6 +5,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SongRow } from '../../components/LinkCard';
 import { Backdrop, Button, Cover, Field, glass, goBack, IconButton, T } from '../../components/ui';
+import Pull from '../../components/Pull';
 import { Ink } from '../../constants/theme';
 import { getLink, getPlaylist, postMessage, Track, voteSong } from '../../data/api';
 import { useCircles } from '../../hooks/useCircles';
@@ -23,7 +24,7 @@ export default function PlaylistScreen() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const circle = circles.find((c) => c.id === id);
-  const load = useCallback(() => getPlaylist(id).then((m) => { setMusic(m); setFailed(false); }).catch(() => setFailed(true)), [id]);
+  const load = useCallback(() => getPlaylist(id).then((m) => { setMusic(m); setFailed(false); return true; }).catch(() => { setFailed(true); return false; }), [id]);
   useEffect(() => { load(); }, [load]);
 
   async function vote(track: Track) {
@@ -47,6 +48,7 @@ export default function PlaylistScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
       <Backdrop circle={{ coverUri: songs.find((x) => x.thumb)?.thumb, gradientIndex: circle?.gradientIndex }} dim={0.42} />
+      <Pull under onRefresh={load}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40, paddingHorizontal: 14, gap: 16, width: '100%', maxWidth: 560, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
         <IconButton icon="chevron-back" label="Back" back={Ink.glass} size={22} onPress={goBack} />
         <View style={{ alignItems: 'center', gap: 12 }}>
@@ -89,6 +91,7 @@ export default function PlaylistScreen() {
         )}
         {music && songs.length === 0 && <T color={Ink.soft} style={{ textAlign: 'center', padding: 20 }}>Every song shared in the chat or picked for a plan lands here.</T>}
       </ScrollView>
+      </Pull>
     </View>
   );
 }

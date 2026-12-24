@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +18,7 @@ export function Reactions({ id, start, me, circleId }: { id: string; start: Reac
   const toast = useToast();
   const [list, setList] = useState(start);
   const [open, setOpen] = useState(false);
+  useEffect(() => { setList(start); }, [JSON.stringify(start)]);
   async function react(emoji: string) {
     const mine = list.find((r) => r.emoji === emoji)?.userIds.includes(me ?? '');
     setOpen(false);

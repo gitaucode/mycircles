@@ -13,6 +13,7 @@ import {
 } from '../../../data/api';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useCircles } from '../../../hooks/useCircles';
+import Pull from '../../../components/Pull';
 import Plans from '../../../components/Plans';
 import { useSafety } from '../../../hooks/useSafety';
 import { useToast } from '../../../providers/ToastProvider';
@@ -59,9 +60,10 @@ export default function CircleScreen() {
 
   const load = useCallback(() => {
     setFailed(false);
-    getCircleDetails(id).then(setDetails).catch(() => setFailed(true));
+    return getCircleDetails(id).then((d) => { setDetails(d); return true; }).catch(() => { setFailed(true); return false; });
   }, [id]);
-  useFocusEffect(load); // also after changing your profile here
+  const [tick, setTick] = useState(0);
+  useFocusEffect(useCallback(() => { load(); }, [load])); // also after changing your profile here
 
   async function changeCover() {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [4, 5], quality: 0.8 });
@@ -95,6 +97,7 @@ export default function CircleScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
       <Backdrop circle={circle} dim={0.6} />
+      <Pull under onRefresh={() => { setTick((n) => n + 1); refresh(); return load(); }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
         <View style={{ height: Math.min(460, height * 0.52) }}>
           <Cover circle={circle} />
@@ -120,7 +123,7 @@ export default function CircleScreen() {
           ))}
         </View>
         <View style={s.body}>
-          {tab !== 'People' ? <Plans id={id} view={tab === 'Moments' ? 'moments' : 'plans'} isOwner={owner} askSong={song} startAdding={Boolean(adding)} /> : (
+          {tab !== 'People' ? <Plans id={id} view={tab === 'Moments' ? 'moments' : 'plans'} isOwner={owner} reload={tick} askSong={song} startAdding={Boolean(adding)} /> : (
             <>
               {me && (
                 <Pressable accessibilityRole="button" accessibilityLabel="Change who you are here" onPress={() => router.push({ pathname: '/modal/circle-profile', params: { id } })}
@@ -151,6 +154,7 @@ export default function CircleScreen() {
           )}
         </View>
       </ScrollView>
+      </Pull>
       <ActionMenu title={about?.name ?? ''} actions={menu} onClose={() => setAbout(null)} />
       {safety}
       <Confirm open={Boolean(removing)} title={`Remove ${removing?.name}?`} action="Remove" onYes={remove} onNo={() => setRemoving(null)}

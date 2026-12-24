@@ -20,7 +20,22 @@
     "bindings": [{ "name": "ROOMS", "class_name": "CircleRoom" }]
   },
   "ratelimits": [{ "name": "AUTH_LIMIT", "namespace_id": "7301", "simple": { "limit": 20, "period": 60 } }],
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CircleRoom"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CircleRoom"] }],
+  // The test version: its own server, database and photos, with the web app on the same address.
+  "env": {
+    "test": {
+      "name": "my-circles-test",
+      "assets": {
+        "directory": "../dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"]
+      },
+      "d1_databases": [{ "binding": "DB", "database_name": "my-circles-test", "database_id": "32163ac0-7ebd-4e34-8e90-df6936a636a0" }],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "my-circles-test-media" }],
+      "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "CircleRoom" }] },
+      "ratelimits": [{ "name": "AUTH_LIMIT", "namespace_id": "7302", "simple": { "limit": 20, "period": 60 } }]
+    }
+  }
   // JWT_SECRET is never stored here, because this file is public.
   //   Local:      copy .dev.vars.example to .dev.vars and set a value
   //   Production: npx wrangler secret put JWT_SECRET

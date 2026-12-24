@@ -8,13 +8,18 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://my-circles-api.stephen-gitau.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://my-circles-test.stephen-gitau.workers.dev/api",
+        "EXPO_PUBLIC_INVITE_URL": "https://my-circles-test.stephen-gitau.workers.dev"
       }
     },
     "preview": {
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://my-circles-api.stephen-gitau.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://my-circles-test.stephen-gitau.workers.dev/api",
+        "EXPO_PUBLIC_INVITE_URL": "https://my-circles-test.stephen-gitau.workers.dev"
+      },
+      "android": {
+        "buildType": "apk"
       }
     },
     "production": {

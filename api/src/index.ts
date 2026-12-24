@@ -9,6 +9,7 @@ export interface Env {
   ROOMS: DurableObjectNamespace<CircleRoom>;
   MEDIA: R2Bucket;
   AUTH_LIMIT?: RateLimit;
+  BASE_PATH?: string; // set per request, see fetch()
   JWT_SECRET: string; // wrangler secret: JWT_SECRET
 }
 
@@ -218,7 +219,7 @@ async function mediaUrl(id: string, origin: string, env: Env): Promise<string> {
   const exp = (Math.floor(Date.now() / 1000 / day) + 2) * day;
   const sig = await crypto.subtle.sign(
     'HMAC', await getSigningKey(env.JWT_SECRET), new TextEncoder().encode(`media:${id}:${exp}`));
-  return `${origin}/media/${id}?exp=${exp}&sig=${b64url(sig)}`;
+  return `${origin}${env.BASE_PATH ?? ''}/media/${id}?exp=${exp}&sig=${b64url(sig)}`;
 }
 
 async function mediaLinkIsValid(id: string, url: URL, env: Env): Promise<boolean> {
@@ -1173,128 +1174,138 @@ async function getMedia(id: string, userId: string | null, url: URL, env: Env): 
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url    = new URL(request.url);
-    const path   = url.pathname.replace(/\/+$/, '') || '/';
-    const method = request.method;
-
-    if (method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
-
-    try {
-      // ── Public ──────────────────────────────────────────────────────────────
-      if (method === 'GET'  && path === '/health')          return json({ ok: true });
-      if (!secretIsUsable(env)) {
-        console.error('JWT_SECRET is missing, too short, or the old public value');
-        return json({ message: 'Server is not set up yet' }, { status: 503 });
-      }
-      if (method === 'POST' && path.startsWith('/auth/') && env.AUTH_LIMIT) {
-        // Slows down anyone guessing passwords or making accounts in bulk.
-        const { success } = await env.AUTH_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'local' });
-        if (!success) return json({ message: 'Too many tries. Wait a minute, then try again.' }, { status: 429 });
-      }
-      if (method === 'POST' && path === '/auth/register')   return await register(request, env);
-      if (method === 'POST' && path === '/auth/login')      return await login(request, env);
-
-      // ── Public invite join (still needs auth to actually join) ──────────────
-      const inviteMatch = path.match(/^\/invite\/([^/]+)$/);
-
-      // ── Auth-required routes ─────────────────────────────────────────────────
-      const userId = await authenticate(request, env);
-
-      // These two carry their own proof (a ticket or a signed link).
-      const socketMatch = path.match(/^\/circles\/([^/]+)\/socket$/);
-      if (method === 'GET' && socketMatch) return await openSocket(request, socketMatch[1], url, env);
-      const mediaMatch = path.match(/^\/media\/([^/]+)$/);
-      if (method === 'GET' && mediaMatch) return await getMedia(mediaMatch[1], userId, url, env);
-
-      if (method === 'GET'   && path === '/users/me')       return userId ? await getMe(userId, url.origin, env) : unauthorized();
-      if (method === 'PATCH' && path === '/users/me')       return userId ? await updateMe(request, userId, env) : unauthorized();
-      if (method === 'PATCH' && path === '/users/me/push-token') return userId ? await updatePushToken(request, userId, env) : unauthorized();
-      if (method === 'GET'   && path === '/users/search')   return userId ? await searchUsers(url, userId, env) : unauthorized();
-      if (method === 'GET'   && path === '/users/check-username') return userId ? await checkUsername(url, userId, env) : unauthorized();
-
-      if (!userId) return unauthorized();
-
-      // Invite join
-      if (method === 'POST' && inviteMatch)                 return await joinByInvite(inviteMatch[1], userId, env);
-
-      if (method === 'POST' && path === '/users/me/delete') return await deleteAccount(request, userId, env);
-      if (method === 'GET'  && path === '/blocks')          return await listBlocks(userId, env);
-      if (method === 'POST' && path === '/blocks')          return await blockUser(request, userId, env);
-      if (method === 'POST' && path === '/reports')         return await reportUser(request, userId, env);
-      const unblockMatch = path.match(/^\/blocks\/([^/]+)$/);
-      if (method === 'DELETE' && unblockMatch) {
-        await env.DB.prepare('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(userId, unblockMatch[1]).run();
-        return json({ ok: true });
-      }
-      const profileMatch = path.match(/^\/circles\/([^/]+)\/me$/);
-      if (profileMatch && method === 'POST')   return await setCircleProfile(request, profileMatch[1], userId, url.origin, env);
-      if (profileMatch && method === 'DELETE') return await clearCircleProfile(profileMatch[1], userId, url.origin, env);
-      const removeMatch = path.match(/^\/circles\/([^/]+)\/members\/([^/]+)$/);
-      if (removeMatch && method === 'DELETE')  return await removeMember(removeMatch[1], removeMatch[2], userId, env);
-      if (method === 'GET' && path === '/invites')          return await listInvites(userId, env);
-      const answerMatch = path.match(/^\/invites\/([^/]+)\/(accept|decline)$/);
-      if (method === 'POST' && answerMatch)                 return await answerInvite(answerMatch[1], answerMatch[2], userId, env);
-
-      // Messages
-      const messageMatch = path.match(/^\/messages\/([^/]+)$/);
-      if (method === 'DELETE' && messageMatch)              return await deleteMessage(messageMatch[1], userId, env);
-
-      const readMatch = path.match(/^\/circles\/([^/]+)\/read$/);
-      if (method === 'POST' && readMatch)                   return await markRead(request, readMatch[1], userId, env);
-
-      const ticketMatch = path.match(/^\/circles\/([^/]+)\/socket-ticket$/);
-      if (method === 'POST' && ticketMatch) {
-        if (!await isCircleMember(ticketMatch[1], userId, env)) return unauthorized();
-        return json({ ticket: await signJwt({ sub: userId, use: 'socket', circle: ticketMatch[1] }, env.JWT_SECRET, 60) });
-      }
-
-      // Circles
-      if (method === 'GET'  && path === '/circles')         return await listCircles(userId, url.origin, env);
-      if (method === 'POST' && path === '/circles')         return await createCircle(request, userId, env);
-
-      const circleMatch = path.match(/^\/circles\/([^/]+)$/);
-      const circMsgMatch = path.match(/^\/circles\/([^/]+)\/messages$/);
-      const circPlanMatch = path.match(/^\/circles\/([^/]+)\/plans$/);
-      const circMemberMatch = path.match(/^\/circles\/([^/]+)\/members$/);
-
-      if (circleMatch) {
-        const cid = circleMatch[1];
-        if (method === 'GET')    return await getCircle(cid, userId, url.origin, env);
-        if (method === 'PATCH')  return await setCover(request, cid, userId, url.origin, env);
-        if (method === 'DELETE') return await deleteCircle(cid, userId, env);
-      }
-      if (circMsgMatch) {
-        const cid = circMsgMatch[1];
-        if (method === 'GET')  return await listMessages(cid, userId, url, env);
-        if (method === 'POST') return await sendMessage(request, cid, userId, env, ctx);
-      }
-      if (circPlanMatch) {
-        const cid = circPlanMatch[1];
-        if (method === 'GET')  return await listPlans(cid, userId, env);
-        if (method === 'POST') return await createPlan(request, cid, userId, env);
-      }
-      if (circMemberMatch) {
-        const cid = circMemberMatch[1];
-        if (method === 'POST') return await addMember(request, cid, userId, env);
-      }
-
-      // Plans
-      const planRsvpMatch = path.match(/^\/plans\/([^/]+)\/rsvp$/);
-      const planRsvpGetMatch = path.match(/^\/plans\/([^/]+)\/rsvps$/);
-      if (planRsvpMatch) {
-        if (method === 'POST') return await rsvpPlan(request, planRsvpMatch[1], userId, env);
-      }
-      if (planRsvpGetMatch) {
-        if (method === 'GET') return await getPlanRsvps(planRsvpGetMatch[1], userId, url.origin, env);
-      }
-
-      // Media
-      if (method === 'POST' && path === '/media')           return await uploadMedia(request, userId, env);
-
-      return notFound();
-    } catch (err) {
-      console.error(err);
-      return json({ message: 'Internal server error' }, { status: 500 });
+    // When the web app shares this address, the API lives under /api so the two never clash.
+    const full = new URL(request.url);
+    if (full.pathname.startsWith('/api/')) {
+      full.pathname = full.pathname.slice(4);
+      return handle(new Request(full, request), { ...env, BASE_PATH: '/api' }, ctx);
     }
+    return handle(request, env, ctx);
   },
 };
+
+async function handle(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url    = new URL(request.url);
+  const path   = url.pathname.replace(/\/+$/, '') || '/';
+  const method = request.method;
+
+  if (method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+
+  try {
+    // ── Public ──────────────────────────────────────────────────────────────
+    if (method === 'GET'  && path === '/health')          return json({ ok: true });
+    if (!secretIsUsable(env)) {
+      console.error('JWT_SECRET is missing, too short, or the old public value');
+      return json({ message: 'Server is not set up yet' }, { status: 503 });
+    }
+    if (method === 'POST' && path.startsWith('/auth/') && env.AUTH_LIMIT) {
+      // Slows down anyone guessing passwords or making accounts in bulk.
+      const { success } = await env.AUTH_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'local' });
+      if (!success) return json({ message: 'Too many tries. Wait a minute, then try again.' }, { status: 429 });
+    }
+    if (method === 'POST' && path === '/auth/register')   return await register(request, env);
+    if (method === 'POST' && path === '/auth/login')      return await login(request, env);
+
+    // ── Public invite join (still needs auth to actually join) ──────────────
+    const inviteMatch = path.match(/^\/invite\/([^/]+)$/);
+
+    // ── Auth-required routes ─────────────────────────────────────────────────
+    const userId = await authenticate(request, env);
+
+    // These two carry their own proof (a ticket or a signed link).
+    const socketMatch = path.match(/^\/circles\/([^/]+)\/socket$/);
+    if (method === 'GET' && socketMatch) return await openSocket(request, socketMatch[1], url, env);
+    const mediaMatch = path.match(/^\/media\/([^/]+)$/);
+    if (method === 'GET' && mediaMatch) return await getMedia(mediaMatch[1], userId, url, env);
+
+    if (method === 'GET'   && path === '/users/me')       return userId ? await getMe(userId, url.origin, env) : unauthorized();
+    if (method === 'PATCH' && path === '/users/me')       return userId ? await updateMe(request, userId, env) : unauthorized();
+    if (method === 'PATCH' && path === '/users/me/push-token') return userId ? await updatePushToken(request, userId, env) : unauthorized();
+    if (method === 'GET'   && path === '/users/search')   return userId ? await searchUsers(url, userId, env) : unauthorized();
+    if (method === 'GET'   && path === '/users/check-username') return userId ? await checkUsername(url, userId, env) : unauthorized();
+
+    if (!userId) return unauthorized();
+
+    // Invite join
+    if (method === 'POST' && inviteMatch)                 return await joinByInvite(inviteMatch[1], userId, env);
+
+    if (method === 'POST' && path === '/users/me/delete') return await deleteAccount(request, userId, env);
+    if (method === 'GET'  && path === '/blocks')          return await listBlocks(userId, env);
+    if (method === 'POST' && path === '/blocks')          return await blockUser(request, userId, env);
+    if (method === 'POST' && path === '/reports')         return await reportUser(request, userId, env);
+    const unblockMatch = path.match(/^\/blocks\/([^/]+)$/);
+    if (method === 'DELETE' && unblockMatch) {
+      await env.DB.prepare('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(userId, unblockMatch[1]).run();
+      return json({ ok: true });
+    }
+    const profileMatch = path.match(/^\/circles\/([^/]+)\/me$/);
+    if (profileMatch && method === 'POST')   return await setCircleProfile(request, profileMatch[1], userId, url.origin, env);
+    if (profileMatch && method === 'DELETE') return await clearCircleProfile(profileMatch[1], userId, url.origin, env);
+    const removeMatch = path.match(/^\/circles\/([^/]+)\/members\/([^/]+)$/);
+    if (removeMatch && method === 'DELETE')  return await removeMember(removeMatch[1], removeMatch[2], userId, env);
+    if (method === 'GET' && path === '/invites')          return await listInvites(userId, env);
+    const answerMatch = path.match(/^\/invites\/([^/]+)\/(accept|decline)$/);
+    if (method === 'POST' && answerMatch)                 return await answerInvite(answerMatch[1], answerMatch[2], userId, env);
+
+    // Messages
+    const messageMatch = path.match(/^\/messages\/([^/]+)$/);
+    if (method === 'DELETE' && messageMatch)              return await deleteMessage(messageMatch[1], userId, env);
+
+    const readMatch = path.match(/^\/circles\/([^/]+)\/read$/);
+    if (method === 'POST' && readMatch)                   return await markRead(request, readMatch[1], userId, env);
+
+    const ticketMatch = path.match(/^\/circles\/([^/]+)\/socket-ticket$/);
+    if (method === 'POST' && ticketMatch) {
+      if (!await isCircleMember(ticketMatch[1], userId, env)) return unauthorized();
+      return json({ ticket: await signJwt({ sub: userId, use: 'socket', circle: ticketMatch[1] }, env.JWT_SECRET, 60) });
+    }
+
+    // Circles
+    if (method === 'GET'  && path === '/circles')         return await listCircles(userId, url.origin, env);
+    if (method === 'POST' && path === '/circles')         return await createCircle(request, userId, env);
+
+    const circleMatch = path.match(/^\/circles\/([^/]+)$/);
+    const circMsgMatch = path.match(/^\/circles\/([^/]+)\/messages$/);
+    const circPlanMatch = path.match(/^\/circles\/([^/]+)\/plans$/);
+    const circMemberMatch = path.match(/^\/circles\/([^/]+)\/members$/);
+
+    if (circleMatch) {
+      const cid = circleMatch[1];
+      if (method === 'GET')    return await getCircle(cid, userId, url.origin, env);
+      if (method === 'PATCH')  return await setCover(request, cid, userId, url.origin, env);
+      if (method === 'DELETE') return await deleteCircle(cid, userId, env);
+    }
+    if (circMsgMatch) {
+      const cid = circMsgMatch[1];
+      if (method === 'GET')  return await listMessages(cid, userId, url, env);
+      if (method === 'POST') return await sendMessage(request, cid, userId, env, ctx);
+    }
+    if (circPlanMatch) {
+      const cid = circPlanMatch[1];
+      if (method === 'GET')  return await listPlans(cid, userId, env);
+      if (method === 'POST') return await createPlan(request, cid, userId, env);
+    }
+    if (circMemberMatch) {
+      const cid = circMemberMatch[1];
+      if (method === 'POST') return await addMember(request, cid, userId, env);
+    }
+
+    // Plans
+    const planRsvpMatch = path.match(/^\/plans\/([^/]+)\/rsvp$/);
+    const planRsvpGetMatch = path.match(/^\/plans\/([^/]+)\/rsvps$/);
+    if (planRsvpMatch) {
+      if (method === 'POST') return await rsvpPlan(request, planRsvpMatch[1], userId, env);
+    }
+    if (planRsvpGetMatch) {
+      if (method === 'GET') return await getPlanRsvps(planRsvpGetMatch[1], userId, url.origin, env);
+    }
+
+    // Media
+    if (method === 'POST' && path === '/media')           return await uploadMedia(request, userId, env);
+
+    return notFound();
+  } catch (err) {
+    console.error(err);
+    return json({ message: 'Internal server error' }, { status: 500 });
+  }
+}

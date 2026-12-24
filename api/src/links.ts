@@ -8,7 +8,7 @@ export type LinkInfo = {
   isSong: boolean;
   url: string; embed: string; title: string; by?: string; thumb?: string;
 };
-type Found = Omit<LinkInfo, 'title' | 'by' | 'thumb'> & { by?: string; lookup?: string };
+type Found = Omit<LinkInfo, 'title' | 'by' | 'thumb'> & { by?: string; lookup?: string; page?: string };
 
 const SHORT = new Set(['vm.tiktok.com', 'vt.tiktok.com', 'spotify.link']);
 const bare = (host: string) => host.toLowerCase().replace(/^(www|m)\./, '');
@@ -50,8 +50,9 @@ export function recognise(url: URL): Found | null {
     const inAlbum = m[2] === 'album' ? url.searchParams.get('i') : null;
     const song = m[2] === 'song' ? m[4] : inAlbum;
     if (song && !/^\d{5,15}$/.test(song)) return null;
-    const rest = `music.apple.com/${m[1]}/${m[2]}/${m[3] ? `${encodeURIComponent(decodeURIComponent(m[3]))}/` : ''}${m[4]}${inAlbum ? `?i=${inAlbum}` : ''}`;
+    const rest = `music.apple.com/${m[1]}/${m[2]}/${m[3] ? `${m[3]}/` : ''}${m[4]}${inAlbum ? `?i=${inAlbum}` : ''}`;
     return { service: 'apple', shape: song ? 'song' : 'list', isSong: Boolean(song), url: `https://${rest}`, embed: `https://embed.${rest}`,
+      page: song ? `https://music.apple.com/${m[1]}/song/${m[3] ? m[3] : 'song'}/${song}` : undefined,
       lookup: song ? `https://itunes.apple.com/lookup?id=${song}&country=${m[1]}` : `https://music.apple.com/api/oembed?url=${encodeURIComponent(`https://${rest}`)}` };
   }
   return null;
@@ -84,6 +85,29 @@ async function unshorten(start: URL): Promise<URL | null> {
 const words = (value: unknown, max = 160) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined);
 const picture = (value: unknown) => (typeof value === 'string' && /^https:\/\/[^\s"'<>]{1,500}$/.test(value) ? value : undefined);
 
+const plain = (html?: string) => html?.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&quot;/g, '"').replace(/&#x27;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+// Apple's song lookup turns away some servers, ours included, so its public page is the backup.
+// Failing both, the link still plays, named after the words in its address.
+async function appleSong(lookup: string, page: string): Promise<{ title: string; by?: string; thumb?: string } | null> {
+  const res = await get(lookup).catch(() => null);
+  const body = res?.ok ? await res.json().catch(() => null) as { results?: Record<string, unknown>[] } | null : null;
+  if (body?.results) {
+    const song = body.results[0];
+    if (!song) return null;
+    const art = typeof song.artworkUrl100 === 'string' ? song.artworkUrl100.replace('100x100', '300x300') : null;
+    return { title: words(song.trackName) ?? 'Song', by: words(song.artistName, 80), thumb: picture(art) };
+  }
+  const site = await get(page).catch(() => null);
+  if (site?.status === 404) return null;
+  const html = site?.ok ? (await site.text()).slice(0, 200_000) : '';
+  const meta = (name: string) => plain(html.match(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`))?.[1]);
+  const title = words(meta('apple:title')), full = meta('og:title');
+  const by = title && full?.startsWith(`${title} by `) ? full.slice(title.length + 4).replace(/ on Apple\s?Music$/, '') : undefined;
+  const slug = (page.split('/').at(-2) ?? '').replace(/%[0-9a-f]{2}/gi, '').replace(/-/g, ' ');
+  return { title: title ?? words(slug.charAt(0).toUpperCase() + slug.slice(1)) ?? 'Song', by: words(by, 80), thumb: picture(meta('og:image')?.replace(/\/\d+x\d+[a-z]*(-\d+)?\.(jpg|png|webp)$/, '/300x300bb.jpg')) };
+}
+
 export async function lookUp(raw: string, userId: string, env: Env): Promise<LinkInfo | 'busy' | null> {
   const typed = parse(raw.trim().slice(0, 600));
   if (!typed) return null;
@@ -100,18 +124,18 @@ export async function lookUp(raw: string, userId: string, env: Env): Promise<Lin
       found = full && recognise(full);
       if (!found) return null;
     }
-    const { lookup, ...rest } = found;
+    const { lookup, page, ...rest } = found;
     let info: LinkInfo;
     if (!lookup) info = { ...rest, title: found.by ? `${found.by} on TikTok` : 'TikTok video' };
-    else {
+    else if (page) {
+      const about = await appleSong(lookup, page);
+      if (!about) return null;
+      info = { ...rest, ...about };
+    } else {
       const res = await get(lookup);
       if (!res.ok) return null; // private, deleted, or never existed
       const body = await res.json() as Record<string, unknown>;
-      const song = Array.isArray(body.results) ? body.results[0] as Record<string, unknown> | undefined : null;
-      if (song === undefined) return null;
-      info = song
-        ? { ...rest, title: words(song.trackName) ?? 'Song', by: words(song.artistName, 80), thumb: picture(typeof song.artworkUrl100 === 'string' ? song.artworkUrl100.replace('100x100', '300x300') : null) }
-        : { ...rest, title: words(body.title) ?? 'Link', by: words(body.author_name, 80), thumb: picture(body.thumbnail_url) };
+      info = { ...rest, title: words(body.title) ?? 'Link', by: words(body.author_name, 80), thumb: picture(body.thumbnail_url) };
     }
     const data = JSON.stringify(info);
     await env.DB.batch([...new Set([key, info.url])].map((url) => env.DB.prepare('INSERT OR REPLACE INTO links (url, data) VALUES (?, ?)').bind(url, data)));

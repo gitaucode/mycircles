@@ -11,19 +11,19 @@ import { useAuth } from '../contexts/AuthContext';
 import { createPlan, deletePlan, getCirclePlans, getPlanRsvps, Plan, PlanRsvp, rsvpPlan } from '../data/api';
 import { useToast } from '../providers/ToastProvider';
 
-export default function Plans({ id, view, isOwner }: { id: string; view: 'plans' | 'moments'; isOwner: boolean }) {
+export default function Plans({ id, view, isOwner, askSong = '', startAdding = false }: { id: string; view: 'plans' | 'moments'; isOwner: boolean; askSong?: string; startAdding?: boolean }) {
   const { user } = useAuth();
   const toast = useToast();
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [rsvps, setRsvps] = useState<Record<string, PlanRsvp[]>>({});
   const [failed, setFailed] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(startAdding);
   const [title, setTitle] = useState('');
   const [place, setPlace] = useState('');
   const [when, setWhen] = useState<Date | null>(null);
   const [needed, setNeeded] = useState(2);
   const [busy, setBusy] = useState('');
-  const [asking, setAsking] = useState(''); // the plan whose song box is open
+  const [asking, setAsking] = useState(askSong); // the plan whose song box is open
   const [deleting, setDeleting] = useState<Plan | null>(null);
 
   const load = useCallback(async () => {

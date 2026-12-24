@@ -19,7 +19,7 @@ export default function InviteScreen() {
     started.current = attempt;
     setError('');
     joinByInvite(token)
-      .then(({ circleId }) => { router.replace('/(tabs)/circles'); router.push(`/circle/${circleId}/chat`); })
+      .then(({ circleId }) => { router.replace('/(tabs)/home'); router.push(`/circle/${circleId}/chat`); })
       .catch((e) => setError(e?.message ?? 'Could not join. Try again.'));
   }, [attempt, isAuthenticated, isLoading, token]);
 

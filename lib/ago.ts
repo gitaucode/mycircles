@@ -1,0 +1,17 @@
+export function ago(iso: string): string {
+  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  if (minutes < 48 * 60) return 'yesterday';
+  return new Date(iso).toLocaleDateString([], minutes < 6 * 1440 ? { weekday: 'long' } : { day: 'numeric', month: 'short' });
+}
+
+// Worked out when you look, so "tomorrow" turns into "today" at midnight by itself.
+export function soon(iso: string): string {
+  const date = new Date(iso), time = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const days = Math.round((new Date(iso).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+  if (days <= 0 && +date <= Date.now()) return days < 0 ? 'Since last night' : `Since ${time}`;
+  if (days === 0) return `${date.getHours() >= 17 ? 'Tonight' : 'Today'}, ${time}`;
+  return `${days === 1 ? 'Tomorrow' : date.toLocaleDateString([], { weekday: 'long' })}, ${time}`;
+}

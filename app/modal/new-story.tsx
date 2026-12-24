@@ -1,0 +1,70 @@
+import React, { useState } from 'react';
+import { Image, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import { LinearGradient } from 'expo-linear-gradient';
+import CirclePicks, { startPicks } from '../../components/CirclePicks';
+import { Button, IconButton, Sheet, T } from '../../components/ui';
+import { Font, glowOf, Ink } from '../../constants/theme';
+import { addStory, uploadMedia } from '../../data/api';
+import { useCircles } from '../../hooks/useCircles';
+import { useToast } from '../../providers/ToastProvider';
+
+export default function NewStory() {
+  const { circle } = useLocalSearchParams<{ circle?: string }>();
+  const { circles } = useCircles();
+  const toast = useToast();
+  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [text, setText] = useState('');
+  const [tone, setTone] = useState(() => Math.floor(Math.random() * 8));
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const to = picked ?? startPicks(circle, circles);
+
+  async function choose(from: 'camera' | 'library') {
+    if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return toast.show('Allow camera access in your settings first.', 'error');
+    const result = from === 'camera' ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 })
+      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+    if (!result.canceled) setPhoto(result.assets[0]);
+  }
+  async function share() {
+    setBusy(true);
+    try {
+      const mediaId = photo ? (await uploadMedia(photo.uri, photo.mimeType || 'image/jpeg')).id : undefined;
+      await addStory({ kind: photo ? 'photo' : 'text', mediaId, text, tone, circleIds: to });
+      router.replace('/(tabs)/home');
+      toast.show('Added. It disappears in 24 hours.', 'success');
+    } catch (e: any) { toast.show(e?.message ?? 'Not shared. Try again.', 'error'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Sheet title="Add to a story" footer={<Button label="Share for 24 hours" busy={busy} disabled={!to.length || (!photo && !text.trim())} onPress={share} />}>
+      <View style={s.canvas}>
+        <LinearGradient colors={glowOf(tone)} style={StyleSheet.absoluteFill} />
+        {photo && <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />}
+        {photo && <LinearGradient pointerEvents="none" colors={['rgba(10,8,14,0)', 'rgba(10,8,14,0.7)']} locations={[0.5, 1]} style={StyleSheet.absoluteFill} />}
+        <TextInput accessibilityLabel={photo ? 'Add a caption' : 'Say something'} value={text} onChangeText={setText} multiline maxLength={photo ? 120 : 240}
+          placeholder={photo ? 'Add a caption' : 'Say something'} placeholderTextColor="rgba(255,255,255,0.6)" style={[s.words, photo && s.caption]} />
+        <View style={s.tools}>
+          {photo ? <IconButton icon="close" label="Remove photo" back="rgba(10,8,14,0.5)" onPress={() => setPhoto(null)} /> : (
+            <Pressable accessibilityRole="button" accessibilityLabel="Change colour" onPress={() => setTone((tone + 1) % 8)} style={s.swatch}><LinearGradient colors={glowOf(tone + 1)} style={StyleSheet.absoluteFill} /></Pressable>
+          )}
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button label="Take a photo" kind="glass" icon="camera-outline" onPress={() => choose('camera')} style={{ flex: 1, paddingHorizontal: 8 }} />
+        <Button label="Choose one" kind="glass" icon="image-outline" onPress={() => choose('library')} style={{ flex: 1, paddingHorizontal: 8 }} />
+      </View>
+      <CirclePicks picked={to} onChange={setPicked} />
+      <T as="small" color={Ink.soft}>Everyone in a circle adds to the same story, so yours sits next to theirs.</T>
+    </Sheet>
+  );
+}
+
+const s = StyleSheet.create({
+  canvas: { width: '100%', maxWidth: 300, alignSelf: 'center', aspectRatio: 0.72, borderRadius: 32, overflow: 'hidden', justifyContent: 'center' },
+  words: { zIndex: 1, position: 'relative', paddingHorizontal: 24, textAlign: 'center', fontFamily: Font.strong, fontSize: 27, lineHeight: 33, letterSpacing: -0.7, color: Ink.text, minHeight: 150, ...(Platform.OS === 'web' ? { outlineStyle: 'none', fieldSizing: 'content' } as any : null) },
+  caption: { position: 'absolute', left: 0, right: 0, bottom: 14, minHeight: 0, fontSize: 19, lineHeight: 25, letterSpacing: -0.3 },
+  tools: { zIndex: 2, position: 'absolute', top: 12, right: 12 },
+  swatch: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden', borderWidth: 2, borderColor: Ink.text },
+});

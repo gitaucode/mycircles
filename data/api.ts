@@ -279,6 +279,7 @@ export type ChatMessage = {
   mediaUrl?: string;
   planId?: string;
   replyTo?: { id: string; name: string; type: string; text?: string };
+  story?: { userId: string; name: string; text?: string };
   reactions: Reaction[];
   timestamp: string;
 };
@@ -289,7 +290,7 @@ export function getMessages(circleId: string, afterSeq?: number, limit = 50): Pr
 }
 
 export function postMessage(circleId: string, input: {
-  type: string; text?: string; memoryCaption?: string; mediaId?: string; voiceDuration?: string; replyTo?: string;
+  type: string; text?: string; memoryCaption?: string; mediaId?: string; voiceDuration?: string; replyTo?: string; storyId?: string;
 }): Promise<ChatMessage> {
   return request<ChatMessage>(`/circles/${circleId}/messages`, { method: 'POST', body: JSON.stringify(input) });
 }
@@ -393,3 +394,40 @@ export function setPlanSong(planId: string, url: string): Promise<{ ok: boolean 
 export function removePlanSong(planId: string): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>(`/plans/${planId}/song`, { method: 'DELETE' });
 }
+
+// ── Home, stories, music, watch ──────────────────────────────────────────────
+
+export type Person = { id: string; name: string; face: Face };
+export type StoryItem = {
+  id: string; circleId: string; circleName: string; kind: 'photo' | 'text' | 'free'; text?: string; tone: number; photoUri?: string;
+  from: Person; mine: boolean; seen: boolean; at: string; seenBy?: string[];
+  free?: { startsAt: string; needed: number; joined: Person[]; planId?: string; going: boolean };
+};
+export type Ring = { circleId: string; count: number; unseen: number; latest: string };
+export type FeedItem = { id: string; circleId: string; circleName: string; at: string } & (
+  | { kind: 'moment'; title: string; photoCount: number; covers: string[] }
+  | { kind: 'photo' | 'link'; from: Person; photoUri?: string; url?: string; link?: LinkInfo; text?: string; reactions: Reaction[] });
+export type OpenPlan = { id: string; circleId: string; circleName: string; title: string; when: string; location: string; going: number };
+export type FeedPage = { items: FeedItem[]; next: string | null };
+export type Home = FeedPage & { stories: Ring[]; free: StoryItem[]; plans: OpenPlan[] };
+export type Track = LinkInfo & { pickedBy: string[]; at: string; votes: number; myVote: boolean };
+export type Playlist = { circleId: string; count: number; thumbs: string[]; latest: Track; top?: Track };
+export type WatchItem = { id: string; circleId: string; circleName: string; at: string; from: Person; link: LinkInfo; text?: string; reactions: Reaction[] };
+export type PastMoment = { id: string; title: string; circleName: string; photoCount: number; startsAt: string; coverUri: string };
+
+const post = <R,>(path: string, body: unknown) => request<R>(path, { method: 'POST', body: JSON.stringify(body) });
+export const getHome = () => request<Home>('/home');
+export const getFeed = (before: string) => request<FeedPage>(`/feed?before=${encodeURIComponent(before)}`);
+export const getStories = (circleId: string) => request<StoryItem[]>(`/circles/${circleId}/stories`);
+export const seeStory = (id: string, circleId: string) => post<{ ok: boolean }>(`/stories/${id}/seen`, { circleId });
+export const deleteStory = (id: string) => request<{ ok: boolean }>(`/stories/${id}`, { method: 'DELETE' });
+export const joinFree = (id: string, circleId: string, going: boolean) => post<{ ok: boolean; planId?: string }>(`/stories/${id}/join`, { circleId, going });
+export const addStory = (input: {
+  kind: StoryItem['kind']; circleIds: string[]; text?: string; mediaId?: string; tone?: number; needed?: number;
+  date?: string; time?: string; startsAt?: string; opensAt?: string; revealsAt?: string;
+}) => post<{ id: string }>('/stories', input);
+export const getPlaylists = () => request<Playlist[]>('/music');
+export const getPlaylist = (circleId: string) => request<{ songs: Track[]; top?: Track; lastWeek?: Track }>(`/circles/${circleId}/music`);
+export const voteSong = (circleId: string, url: string | null) => post<{ ok: boolean }>(`/circles/${circleId}/vote`, { url });
+export const getWatch = () => request<WatchItem[]>('/watch');
+export const getMyMoments = () => request<PastMoment[]>('/moments/mine');

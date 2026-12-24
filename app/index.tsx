@@ -15,7 +15,7 @@ export default function WelcomeScreen() {
   const { width, height } = useWindowDimensions();
   // Only while this screen is showing. Behind the sign-up form it must not pull new people away.
   useFocusEffect(React.useCallback(() => {
-    if (!isLoading && isAuthenticated) router.replace('/(tabs)/circles');
+    if (!isLoading && isAuthenticated) router.replace('/(tabs)/home');
   }, [isAuthenticated, isLoading]));
 
   const cardHeight = Math.max(170, Math.min(340, height - 430));

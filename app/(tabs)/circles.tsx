@@ -1,13 +1,10 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Backdrop, Button, Cluster, Cover, Face, glass, IconButton, T } from '../../components/ui';
-import ActiveMoments from '../../components/ActiveMoments';
-import PendingInvites from '../../components/PendingInvites';
+import { Backdrop, Button, Cluster, Cover, glass, IconButton, T } from '../../components/ui';
 import { Font, Ink } from '../../constants/theme';
-import { useAuth } from '../../contexts/AuthContext';
 import { Circle } from '../../data/mockData';
 import { useCircles } from '../../hooks/useCircles';
 
@@ -20,7 +17,8 @@ function when(iso?: string) {
   return date.toLocaleDateString([], days < 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' });
 }
 
-const preview = (circle: Circle) => circle.lastMessage ?? (circle.memberCount === 1 ? 'Just you so far' : 'No messages yet');
+const named = (text: string) => text.replace(/https?:\/\/(\S+)/g, (_, at) => (/tiktok/.test(at) ? 'a TikTok' : /spotify|music\./.test(at) ? 'a song' : /youtu/.test(at) ? 'a video' : 'a link'));
+const preview = (circle: Circle) => (circle.lastMessage ? named(circle.lastMessage) : null) ?? (circle.memberCount === 1 ? 'Just you so far' : 'No messages yet');
 const open = (circle: Circle) => router.push(`/circle/${circle.id}/chat`);
 
 function CircleCard({ circle, width, height }: { circle: Circle; width: number; height: number }) {
@@ -64,8 +62,9 @@ const snapChild = Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as any)
 const GAP = 12;
 
 export default function CirclesScreen() {
-  const { user } = useAuth();
-  const { circles, isLoading, error, refresh } = useCircles();
+  const { circles: all, isLoading, error, refresh } = useCircles();
+  // Whatever is waiting for you comes first.
+  const circles = useMemo(() => [...all].sort((a, b) => Number(Boolean(b.unreadCount)) - Number(Boolean(a.unreadCount))), [all]);
   const { width, height } = useWindowDimensions();
   const [query, setQuery] = useState<string | null>(null); // null: search is closed
   const [at, setAt] = useState(0);
@@ -84,16 +83,13 @@ export default function CirclesScreen() {
       <Backdrop circle={circles[Math.min(at, circles.length - 1)] ?? { gradientIndex: 0 }} />
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <View style={s.head}>
-          {query === null ? <T as="title" accessibilityRole="header" style={{ flex: 1 }}>Circles</T> : (
+          {query === null ? <T as="title" accessibilityRole="header" style={{ flex: 1 }}>Chats</T> : (
             <TextInput autoFocus accessibilityLabel="Search circles" value={query} onChangeText={setQuery} placeholder="Search" placeholderTextColor={Ink.soft} style={[s.search, glass]} />
           )}
           {circles.length > 1 && <IconButton icon={query === null ? 'search-outline' : 'close-outline'} label={query === null ? 'Search' : 'Close search'} back={Ink.glass} size={21} onPress={() => setQuery(query === null ? '' : null)} />}
           <IconButton icon="add" size={26} label="New circle" color={Ink.white} back={Ink.text} onPress={() => router.push('/modal/create-circle')} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push('/profile')}><Face face={user} size={44} /></Pressable>
         </View>
         <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} tintColor={Ink.text} />}>
-          <PendingInvites onAccepted={refresh} />
-          <ActiveMoments />
           {!none && query === null && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={cardWidth + GAP} scrollEventThrottle={32}
               onScroll={(e) => setAt(Math.max(0, Math.min(circles.length - 1, Math.round(e.nativeEvent.contentOffset.x / (cardWidth + GAP)))))}
@@ -131,7 +127,7 @@ export default function CirclesScreen() {
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 68, paddingLeft: 22, paddingRight: 16 },
   search: { flex: 1, height: 44, borderRadius: 22, paddingHorizontal: 18, marginLeft: -6, fontFamily: Font.regular, fontSize: 16, color: Ink.text },
-  page: { paddingBottom: 32, gap: 18, flexGrow: 1 },
+  page: { paddingBottom: 120, gap: 18, flexGrow: 1 },
   card: { borderRadius: 36, overflow: 'hidden', borderWidth: 1, borderColor: Ink.glassEdge, backgroundColor: Ink.raised },
   badge: { position: 'absolute', top: 16, left: 16, flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, paddingHorizontal: 13, borderRadius: 17, backgroundColor: 'rgba(10,8,14,0.6)' },
   words: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', gap: 8, padding: 24 },

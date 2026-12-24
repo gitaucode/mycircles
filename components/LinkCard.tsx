@@ -83,17 +83,18 @@ function Whole({ link, onHold }: { link: LinkInfo; onHold?: () => void }) {
 }
 
 // A shared TikTok or song in the chat.
-export default function LinkCard({ url, onHold }: { url: string; onHold?: () => void }) {
-  const [link, setLink] = useState<LinkInfo | null>(null);
+export default function LinkCard({ url, onHold, known, wide }: { url: string; onHold?: () => void; known?: LinkInfo; wide?: boolean }) {
+  const [link, setLink] = useState<LinkInfo | null>(known ?? null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (known) { setLink(known); return; }
     let here = true;
     setLink(null); setFailed(false);
     getLink(url).then((found) => here && setLink(found)).catch(() => here && setFailed(true));
     return () => { here = false; };
-  }, [url]);
+  }, [url, known?.url]);
   return (
-    <View style={[s.card, glass]}>
+    <View style={wide ? null : [s.card, glass]}>
       {link ? (showsWhole ? <Whole link={link} onHold={onHold} /> : <Playable link={link} onHold={onHold} />) : (
         <Pressable accessibilityRole="link" onPress={() => openLink(url)} onLongPress={onHold} style={s.row}>
           <View style={s.art}><Ionicons name="link" size={22} color={Ink.text} /></View>

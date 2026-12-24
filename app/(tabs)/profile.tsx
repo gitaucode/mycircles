@@ -1,17 +1,20 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Backdrop, Button, Cover, Confirm, Face, glass, goBack, IconButton, T } from '../../components/ui';
+import { Backdrop, Button, Cover, Confirm, Face, glass, T } from '../../components/ui';
 import { Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
+import { getMyMoments, PastMoment } from '../../data/api';
 import { useCircles } from '../../hooks/useCircles';
 
 export default function YouScreen() {
   const { user, logout } = useAuth();
   const { circles } = useCircles();
   const [leaving, setLeaving] = useState(false);
+  const [moments, setMoments] = useState<PastMoment[]>([]);
+  useFocusEffect(useCallback(() => { getMyMoments().then(setMoments).catch(() => {}); }, []));
 
   async function confirmLogout() {
     setLeaving(false);
@@ -23,7 +26,6 @@ export default function YouScreen() {
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
     <Backdrop circle={{ faces: user ? [user as any] : [], gradientIndex: user?.gradientIndex }} dim={0.38} />
     <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-      <View style={{ paddingHorizontal: 8, paddingTop: 6 }}><IconButton icon="chevron-back" label="Back" back={Ink.glass} size={22} onPress={goBack} /></View>
       <ScrollView contentContainerStyle={s.page}>
         <Pressable accessibilityRole="button" accessibilityLabel="Change your photo" onPress={() => router.push('/modal/edit-avatar')}>
           <Face face={user} size={120} />
@@ -36,6 +38,19 @@ export default function YouScreen() {
         </View>
         <Button label="Edit profile" kind="quiet" onPress={() => router.push('/modal/edit-profile')} />
 
+        {moments.length > 0 && (
+          <View style={s.section}>
+            <T as="heading">Your Moments</T>
+            <View style={s.orbits}>
+              {moments.map((m) => (
+                <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={`Watch ${m.title}`} onPress={() => router.push(`/moment/${m.id}`)} style={s.orbit}>
+                  <View style={{ width: 98, height: 128, borderRadius: 26, overflow: 'hidden' }}><Cover circle={{ coverUri: m.coverUri }} /></View>
+                  <T as="small" numberOfLines={2} color={Ink.text} style={{ textAlign: 'center' }}>{m.title}</T>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
         {circles.length > 0 && (
           <View style={s.section}>
             <T as="heading">You're in {circles.length} {circles.length === 1 ? 'circle' : 'circles'}</T>
@@ -65,7 +80,7 @@ export default function YouScreen() {
 }
 
 const s = StyleSheet.create({
-  page: { alignItems: 'center', padding: 24, paddingTop: 8, gap: 20, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  page: { alignItems: 'center', padding: 24, paddingBottom: 120, gap: 20, width: '100%', maxWidth: 560, alignSelf: 'center' },
   pencil: { position: 'absolute', right: 2, bottom: 2, width: 40, height: 40, borderRadius: 20, backgroundColor: Ink.text, borderWidth: 3, borderColor: Ink.white, alignItems: 'center', justifyContent: 'center' },
   section: { alignSelf: 'stretch', gap: 16, marginTop: 12 },
   orbits: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },

@@ -21,7 +21,7 @@ export default function LoginScreen() {
     setBusy(true);
     try {
       await login({ email: email.trim().toLowerCase(), password });
-      router.replace((redirectTo as any) || '/(tabs)/circles');
+      router.replace((redirectTo as any) || '/(tabs)/home');
     } catch (e) {
       setError(e instanceof ApiError && e.status === 401 ? 'That email and password do not match.'
         : e instanceof ApiError ? e.message : 'Could not reach the server. Check your connection.');

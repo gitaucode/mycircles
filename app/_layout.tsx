@@ -29,6 +29,12 @@ export default function RootLayout() {
               <Stack.Screen name="circle/[id]/chat" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="circle/[id]/detail" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="moment/[id]" options={{ animation: 'fade' }} />
+              <Stack.Screen name="story/[circleId]" options={{ animation: 'fade' }} />
+              <Stack.Screen name="watch" options={{ animation: 'fade' }} />
+              <Stack.Screen name="music/[id]" options={{ animation: 'slide_from_right' }} />
+              <Stack.Screen name="modal/new-story" options={modal} />
+              <Stack.Screen name="modal/free" options={modal} />
+              <Stack.Screen name="modal/new-plan" options={modal} />
               <Stack.Screen name="modal/create-circle" options={modal} />
               <Stack.Screen name="modal/join-circle" options={modal} />
               <Stack.Screen name="modal/edit-profile" options={modal} />

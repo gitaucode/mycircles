@@ -154,7 +154,7 @@ export function Sheet({ title, children, footer, onClose, close = 'close' }: {
 
 export function goBack() {
   if (router.canGoBack()) router.back();
-  else router.replace('/(tabs)/circles');
+  else router.replace('/(tabs)/home');
 }
 
 export function Confirm({ open, title, text, action, onYes, onNo, busy }: {

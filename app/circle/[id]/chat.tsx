@@ -68,10 +68,10 @@ function Bubble({ m, own, me, onHold, onPhoto, onReact }: { m: Row; own: boolean
       <View>
         {m.day && <T as="small" color={Ink.soft} style={s.day}>{m.day}</T>}
         <Pressable accessibilityRole="button" accessibilityLabel={m.text} onPress={() => m.planId && router.push(`/moment/${m.planId}`)} style={({ pressed }) => [s.moment, glass, pressed && { opacity: 0.8 }]}>
-          <View style={s.momentIcon}><Ionicons name={out ? 'images' : 'camera'} size={22} color={Ink.white} /></View>
+          <View style={s.momentIcon}><Ionicons name={out ? 'images' : m.text?.startsWith("It's on") ? 'sparkles' : 'camera'} size={22} color={Ink.white} /></View>
           <View style={{ flex: 1 }}>
             <T as="label">{m.text}</T>
-            <T as="small" color={Ink.soft}>{out ? 'Tap to watch it together' : 'Everyone going can add photos'}</T>
+            <T as="small" color={Ink.soft}>{out ? 'Tap to watch it together' : m.text?.startsWith("It's on") ? 'You all share one camera on the day' : 'Everyone going can add photos'}</T>
           </View>
           <Ionicons name="chevron-forward" size={18} color={Ink.soft} />
         </Pressable>
@@ -90,12 +90,18 @@ function Bubble({ m, own, me, onHold, onPhoto, onReact }: { m: Row; own: boolean
   } else {
     const link = m.type === 'text' ? playableLink(m.text) : undefined;
     const words = link ? (m.text ?? '').replace(link, '').replace(/\s{2,}/g, ' ').trim() : m.text ?? ''; // the card stands in for the link
-    const bubble = link && !words && !m.replyTo ? null : (
+    const bubble = link && !words && !m.replyTo && !m.story ? null : (
       <Pressable onLongPress={onHold} onPress={() => setShowTime(!showTime)} style={[s.bubble, own ? { backgroundColor: Ink.text } : glass]}>
         {m.replyTo && (
           <View style={[s.quote, { borderLeftColor: own ? '#8D8896' : Ink.soft }]}>
             <T as="small" color={front} style={{ fontFamily: Font.strong }}>{m.replyTo.name.split(' ')[0]}</T>
             <T as="small" color={own ? '#55505F' : Ink.soft} numberOfLines={2}>{quoted(m.replyTo)}</T>
+          </View>
+        )}
+        {m.story && (
+          <View style={[s.quote, { borderLeftColor: own ? '#8D8896' : Ink.soft }]}>
+            <T as="small" color={front} style={{ fontFamily: Font.strong }}>{m.story.userId === me ? 'Your story' : `${m.story.name.split(' ')[0]}'s story`}</T>
+            {m.story.text ? <T as="small" color={own ? '#55505F' : Ink.soft} numberOfLines={2}>{m.story.text}</T> : null}
           </View>
         )}
         {m.type === 'voice'
@@ -137,7 +143,7 @@ function Bubble({ m, own, me, onHold, onPhoto, onReact }: { m: Row; own: boolean
 }
 
 export default function ChatScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, reply } = useLocalSearchParams<{ id: string; reply?: string }>();
   const { user } = useAuth();
   const { circles } = useCircles();
   const { messages, isLoading, error, sendMessage, removeMessage, hideSender, typing, sayTyping, react } = useMessages(id);
@@ -153,6 +159,12 @@ export default function ChatScreen() {
   const [held, setHeld] = useState<ChatMessage | null>(null);
   const [replying, setReplying] = useState<ChatMessage | null>(null);
   const input = useRef<TextInput>(null);
+  // Coming from Home with something to answer.
+  const answered = useRef(false);
+  useEffect(() => {
+    const target = reply && !answered.current && messages.find((m) => m.id === reply);
+    if (target) { answered.current = true; setReplying(target); setTimeout(() => input.current?.focus(), 300); }
+  }, [reply, messages]);
   const [people, setPeople] = useState<AuthUser[]>([]);
   useEffect(() => { getCircleDetails(id).then((c) => setPeople(c.members)).catch(() => {}); }, [id]);
   const typers = typing.map((uid) => people.find((p) => p.id === uid)?.name.split(' ')[0]).filter(Boolean);

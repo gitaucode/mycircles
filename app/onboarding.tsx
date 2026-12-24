@@ -30,8 +30,8 @@ export default function OnboardingScreen() {
   }
 
   if (step === 'circle') {
-    return <CircleForm title="Start your first circle" onClose={() => router.replace('/(tabs)/circles')}
-      onCreated={(id) => { router.replace('/(tabs)/circles'); router.push({ pathname: '/circle/[id]/detail', params: { id, tab: 'People' } }); }} />;
+    return <CircleForm title="Start your first circle" onClose={() => router.replace('/(tabs)/home')}
+      onCreated={(id) => { router.replace('/(tabs)/home'); router.push({ pathname: '/circle/[id]/detail', params: { id, tab: 'People' } }); }} />;
   }
   return (
     <Sheet onClose={null} footer={<Button label={chosen ? 'Save and continue' : 'Continue with initials'} onPress={next} busy={busy} />}>

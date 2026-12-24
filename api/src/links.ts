@@ -145,3 +145,33 @@ export async function lookUp(raw: string, userId: string, env: Env): Promise<Lin
     return null;
   }
 }
+
+// ── Links already shared in chats ────────────────────────────────────────────
+
+const IN_TEXT = /https:\/\/[^\s<>"']+/;
+export function linkIn(text: string | null): string | null {
+  const raw = text?.match(IN_TEXT)?.[0].replace(/[.,!?;:)\]]+$/, '');
+  const url = raw ? parse(raw) : null;
+  return url && (recognise(url) || isShort(url)) ? raw! : null;
+}
+function keyOf(raw: string): string {
+  const url = parse(raw)!;
+  return recognise(url)?.url ?? `https://${url.hostname}${url.pathname}`;
+}
+// SQL that narrows messages down before the exact check above.
+export const HAS_LINK = `(m.text LIKE '%https://%' AND (m.text LIKE '%tiktok.com/%' OR m.text LIKE '%spotify%' OR m.text LIKE '%youtu%' OR m.text LIKE '%music.apple.com/%'))`;
+
+// What we already know about these links. Whoever sent one looked it up, so nothing is fetched here.
+export async function savedLinks(raws: string[], env: Env): Promise<Map<string, LinkInfo>> {
+  const keys = new Map(raws.map((raw) => [raw, keyOf(raw)]));
+  const { results } = await env.DB.prepare('SELECT url, data FROM links WHERE url IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify([...new Set(keys.values())])).all<{ url: string; data: string }>();
+  const known = new Map(results.map((row) => [row.url, JSON.parse(row.data) as LinkInfo]));
+  return new Map([...keys].flatMap(([raw, key]) => { const info = known.get(key); return info ? [[raw, info] as const] : []; }));
+}
+
+// Not every YouTube link is a song, so a playlist only takes the ones that look like music.
+export function isMusic(link: LinkInfo): boolean {
+  if (link.service !== 'youtube') return link.isSong;
+  return link.shape === 'wide' && /official|audio|lyric|music|remix|\bmix\b|\bft\.?\b|\bfeat\b|vevo|- topic/i.test(`${link.title} ${link.by ?? ''}`);
+}

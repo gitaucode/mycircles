@@ -20,7 +20,7 @@ import { useToast } from '../../../providers/ToastProvider';
 const asFace = (u: AuthUser) => ({ initials: u.initials, gradientIndex: u.gradientIndex, avatarId: u.avatarId, photoUri: u.photoUri });
 
 export default function CircleScreen() {
-  const { id, tab: startTab } = useLocalSearchParams<{ id: string; tab?: string }>();
+  const { id, tab: startTab, song, adding } = useLocalSearchParams<{ id: string; tab?: string; song?: string; adding?: string }>();
   const { circles, refresh } = useCircles();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -82,7 +82,7 @@ export default function CircleScreen() {
     try {
       await deleteCircle(id);
       await refresh();
-      router.replace('/(tabs)/circles');
+      router.replace('/(tabs)/home');
     } catch (e: any) {
       toast.show(e?.message ?? 'That did not work. Try again.', 'error');
     } finally {
@@ -120,7 +120,7 @@ export default function CircleScreen() {
           ))}
         </View>
         <View style={s.body}>
-          {tab !== 'People' ? <Plans id={id} view={tab === 'Moments' ? 'moments' : 'plans'} isOwner={owner} /> : (
+          {tab !== 'People' ? <Plans id={id} view={tab === 'Moments' ? 'moments' : 'plans'} isOwner={owner} askSong={song} startAdding={Boolean(adding)} /> : (
             <>
               {me && (
                 <Pressable accessibilityRole="button" accessibilityLabel="Change who you are here" onPress={() => router.push({ pathname: '/modal/circle-profile', params: { id } })}

@@ -9,7 +9,7 @@ import { Ink } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 
 const PAGES = [
-  { photo: require('../assets/welcome/circle.jpg'), title: 'The private app\nfor your circle', text: 'Chat, stories, plans and photos, with the friends you choose and nobody else.' },
+  { photo: require('../assets/welcome/circle.jpg'), title: 'The private app\nfor your circle', text: 'Chat, stories, plans and photos with the friends you choose. You decide when something is for everyone.' },
   { photo: require('../assets/welcome/plan.jpg'), title: 'Say you’re free.\nMake it a plan.', text: 'One tap tells your circle. When enough people say “Me too”, it’s on.' },
   { photo: require('../assets/welcome/camera.jpg'), title: 'One camera\nfor all of you', text: 'Everyone’s photos stay sealed until nine the next morning. Then they open together.' },
 ];

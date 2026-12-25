@@ -39,6 +39,8 @@ export type AuthUser = {
   avatarId?: string;
   photoUri?: string | null;
   bio?: string | null;
+  findable?: boolean;
+  admin?: boolean;
 };
 
 export type AuthResponse = {
@@ -117,6 +119,7 @@ export function createCircle(input: {
   privacy?: Circle['privacy'];
   memberIds?: string[];
   gradientIndex?: number;
+  listed?: boolean;
 }): Promise<{ id: string; inviteToken: string }> {
   return request<{ id: string; inviteToken: string }>('/circles', {
     method: 'POST',
@@ -129,6 +132,7 @@ export function createCircle(input: {
 export function updateMe(input: {
   name?: string;
   bio?: string;
+  findable?: boolean;
   username?: string;
   avatarId?: string;
   photoMediaId?: string | null;
@@ -414,9 +418,13 @@ export type StoryItem = {
   free?: { startsAt: string; needed: number; joined: Person[]; planId?: string; going: boolean };
 };
 export type Ring = { circleId: string; count: number; unseen: number; latest: string; last: Person };
-export type FeedItem = { id: string; circleId: string; circleName: string; at: string } & (
-  | { kind: 'moment'; title: string; photoCount: number; covers: string[] }
-  | { kind: 'photo' | 'link' | 'text'; from: Person; photoUri?: string; url?: string; link?: LinkInfo; text?: string; reactions: Reaction[]; replies: number });
+export type Tally = { emoji: string; count: number; mine: boolean };
+type PostBody = { kind: 'photo' | 'link' | 'text'; id: string; at: string; from: Person; photoUri?: string; url?: string; link?: LinkInfo; text?: string; replies: number };
+export type CirclePost = PostBody & { public?: undefined; circleId: string; circleName: string; reactions: Reaction[] };
+// `from.id` is a username here, never the id used inside circles.
+export type PublicPost = PostBody & { public: true; mine: boolean; hidden: boolean; tally: Tally[] };
+export type PostItem = CirclePost | PublicPost;
+export type FeedItem = { kind: 'moment'; id: string; circleId: string; circleName: string; at: string; title: string; photoCount: number; covers: string[] } | PostItem;
 export type OpenPlan = { id: string; circleId: string; circleName: string; title: string; when: string; location: string; going: number };
 export type FeedPage = { items: FeedItem[]; next: string | null };
 export type Home = FeedPage & { stories: Ring[]; free: StoryItem[]; plans: OpenPlan[] };
@@ -428,6 +436,33 @@ export type PastMoment = { id: string; title: string; circleName: string; photoC
 const post = <R,>(path: string, body: unknown) => request<R>(path, { method: 'POST', body: JSON.stringify(body) });
 export const getHome = () => request<Home>('/home');
 export const getFeed = (before: string) => request<FeedPage>(`/feed?before=${encodeURIComponent(before)}`);
+
+// Reaching past your circles.
+export type PublicPage = { items: PublicPost[]; next: string | null };
+export type PostComment = { id: string; at: string; text: string; mine: boolean; from: Person };
+export type OpenPerson = Person & { username: string; bio?: string };
+export type FoundCircle = { id: string; name: string; about?: string; people: number; state: 'in' | 'asked' | 'out'; gradientIndex: number; coverUri?: string };
+export type JoinAsk = { circleId: string; circleName: string; at: string; from: OpenPerson };
+export type OpenReport = { id: string; kind: 'message' | 'post' | 'comment' | 'person'; reason: string; text?: string; at: string; against: number; hidden: boolean; canRemove: boolean; name: string; photoUri?: string };
+export const getPublic = (before = '~') => request<PublicPage>(`/public?before=${encodeURIComponent(before)}`);
+export const addPublicPost = (input: { text?: string; mediaId?: string }) => post<PublicPost>('/public', input);
+export const getPost = (id: string) => request<{ post: PostItem; comments: PostComment[] }>(`/posts/${id}`);
+export const addPublicComment = (id: string, text: string) => post<PostComment>(`/posts/${id}/comments`, { text });
+export const deletePublicPost = (id: string) => request<{ ok: boolean }>(`/posts/${id}`, { method: 'DELETE' });
+export const deletePublicComment = (id: string) => request<{ ok: boolean }>(`/comments/${id}`, { method: 'DELETE' });
+export const reactToPublic = (id: string, emoji: string | null) => post<{ tally: Tally[] }>(`/posts/${id}/reaction`, { emoji });
+export const discover = (q: string) => request<{ circles: FoundCircle[]; people: OpenPerson[] }>(`/discover?q=${encodeURIComponent(q)}`);
+export const askToJoin = (circleId: string) => post<{ state: FoundCircle['state'] }>(`/circles/${circleId}/ask`, {});
+export const cancelAsk = (circleId: string) => request<{ ok: boolean }>(`/circles/${circleId}/ask`, { method: 'DELETE' });
+export const getAsks = () => request<JoinAsk[]>('/asks');
+export const answerAsk = (ask: JoinAsk, yes: boolean) => post<{ ok: boolean }>(`/asks/${ask.circleId}/${ask.from.username}/${yes ? 'accept' : 'decline'}`, {});
+export const setListing = (circleId: string, listed: boolean, about: string) => post<{ ok: boolean }>(`/circles/${circleId}/listing`, { listed, about });
+export const getPerson = (username: string, before = '~') => request<{ person: OpenPerson; mine: boolean; together: string[]; posts: PublicPage }>(`/people/${username}?before=${encodeURIComponent(before)}`);
+export const blockOpenly = (username: string) => post<{ ok: boolean }>(`/people/${username}/block`, {});
+export const reportOpenly = (input: { kind: 'post' | 'comment' | 'person'; id: string; reason: string }) => post<{ ok: boolean }>('/public/report', input);
+export const getReports = () => request<OpenReport[]>('/admin/reports');
+export const closeReport = (id: string, remove: boolean) => post<{ ok: boolean }>(`/admin/reports/${id}`, { remove });
+
 export const getStories = (circleId: string) => request<StoryItem[]>(`/circles/${circleId}/stories`);
 export const seeStory = (id: string, circleId: string) => post<{ ok: boolean }>(`/stories/${id}/seen`, { circleId });
 export const deleteStory = (id: string) => request<{ ok: boolean }>(`/stories/${id}`, { method: 'DELETE' });

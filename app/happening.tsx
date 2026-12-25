@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
+import JoinAsks from '../components/JoinAsks';
 import ActiveMoments from '../components/ActiveMoments';
 import FreeCard from '../components/FreeCard';
 import Pull from '../components/Pull';
@@ -30,6 +31,7 @@ export default function HappeningScreen() {
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40, gap: 26, width: '100%', maxWidth: 560, alignSelf: 'center' }} refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={Ink.text} />}>
         <View style={s.head}><IconButton icon="chevron-back" label="Back" back={Ink.glass} size={22} onPress={goBack} /><T as="title" accessibilityRole="header">Happening</T></View>
         <PendingInvites key={`i${tick}`} onAccepted={() => { refresh(); load(); }} />
+        <JoinAsks key={`a${tick}`} onAnswered={refresh} />
         <ActiveMoments key={`c${tick}`} />
         {!home && (failed ? <View style={{ padding: 20 }}><Button label="Could not load. Try again" kind="glass" onPress={load} /></View> : <ActivityIndicator color={Ink.text} />)}
         {home && home.free.length > 0 && (

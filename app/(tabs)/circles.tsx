@@ -88,6 +88,7 @@ export default function CirclesScreen() {
             <TextInput autoFocus accessibilityLabel="Search circles" value={query} onChangeText={setQuery} placeholder="Search" placeholderTextColor={Ink.soft} style={[s.search, glass]} />
           )}
           {circles.length > 1 && <IconButton icon={query === null ? 'search-outline' : 'close-outline'} label={query === null ? 'Search' : 'Close search'} back={Ink.glass} size={21} onPress={() => setQuery(query === null ? '' : null)} />}
+          <IconButton icon="compass-outline" label="Find circles" back={Ink.glass} size={22} onPress={() => router.push('/discover')} />
           <IconButton icon="add" size={26} label="New circle" color={Ink.white} back={Ink.text} onPress={() => router.push('/modal/create-circle')} />
         </View>
         <Pull onRefresh={refresh}>
@@ -116,6 +117,7 @@ export default function CirclesScreen() {
                 <View style={{ gap: 8, alignSelf: 'stretch' }}>
                   <Button label="New circle" onPress={() => router.push('/modal/create-circle')} />
                   <Button label="Join with an invite" kind="glass" onPress={() => router.push('/modal/join-circle')} />
+                  <Button label="Find circles" kind="glass" onPress={() => router.push('/discover')} />
                 </View>
               )}
             </View>

@@ -1,10 +1,11 @@
 // ─── Environment ─────────────────────────────────────────────────────────────
 
+import { publicRoutes } from './public';
 import { canEmail, changePassword, forgotPassword, resetPassword } from './password';
 import { CircleRoom } from './room';
 import { LinkInfo, lookUp } from './links';
 import { clearStories, social } from './social';
-import {
+import { EMOJI,
   type MessageRow, type Reaction, getSigningKey, b64url, b64urlDecode, signJwt, verifyJwt, hashPassword, verifyPassword, corsHeaders, jsonHeaders, json, notFound, badRequest, unauthorized, isCircleMember, room, mediaUrl, mediaLinkIsValid, isoTime, mapMessage, PERSON, identity, NOT_BLOCKED, MESSAGE_SELECT, reactionsFor, notifyCircleMembers, postNotice,
 } from './shared';
 import { isSealed, loadPlan, MAX_PHOTOS_EACH, MomentPlan, phaseOf, PLAN_WITH_COUNTS, readTimes } from './moments';
@@ -42,6 +43,8 @@ type CircleRow = {
   memory_highlight: string | null;
   invite_token: string | null;
   invite_expires_at: string | null;
+  listed?: number;
+  about?: string | null;
   member_avatars: string | null;
   created_by_user_id: string;
   cover_media_id: string | null;
@@ -58,6 +61,8 @@ type UserRow = {
   password_hash: string | null;
   avatar_id: string | null;
   photo_media_id: string | null;
+  findable?: number;
+  is_admin?: number;
 };
 
 type PlanRow = {
@@ -119,6 +124,8 @@ async function mapCircle(row: CircleRow, viewerId: string, origin: string, env: 
     memberCount:     row.member_count,
     memberIds:       JSON.parse(row.member_ids || '[]'),
     vibe:            row.vibe,
+    listed:          Boolean(row.listed),
+    about:           row.about ?? undefined,
     type:            row.type,
     privacy:         row.privacy,
     lastMessage:     row.last_message      ?? undefined,
@@ -135,7 +142,7 @@ async function mapCircle(row: CircleRow, viewerId: string, origin: string, env: 
 
 // The signed-in user's own profile (includes email).
 async function mapMe(user: UserRow, origin: string, env: Env) {
-  return { ...(await mapPerson(user, origin, env)), email: user.email };
+  return { ...(await mapPerson(user, origin, env)), email: user.email, findable: user.findable !== 0, admin: Boolean(user.is_admin) };
 }
 
 // What other people may see. Never include email here.
@@ -148,7 +155,7 @@ async function mapPerson(user: UserRow, origin: string, env: Env) {
   };
 }
 
-const USER_COLUMNS = 'id, name, username, email, initials, avatar_gradient_index, bio, avatar_id, photo_media_id';
+const USER_COLUMNS = 'id, name, username, email, initials, avatar_gradient_index, bio, avatar_id, photo_media_id, findable, is_admin';
 const USERNAME_RULE = /^[a-z0-9_]{3,24}$/;
 const initialsOf = (name: string) =>
   name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -247,13 +254,14 @@ async function getMe(userId: string, origin: string, env: Env): Promise<Response
 
 async function updateMe(request: Request, userId: string, env: Env): Promise<Response> {
   const body = await request.json() as {
-    name?: string; bio?: string; username?: string; avatarId?: string; photoMediaId?: string | null;
+    name?: string; bio?: string; username?: string; avatarId?: string; photoMediaId?: string | null; findable?: boolean;
   };
   const updates: string[] = [];
   const values: unknown[] = [];
   const set = (column: string, value: unknown) => { updates.push(`${column} = ?`); values.push(value); };
 
   if (body.name?.trim()) { set('name', body.name.trim()); set('initials', initialsOf(body.name)); }
+  if (typeof body.findable === 'boolean') set('findable', body.findable ? 1 : 0);
   if (body.bio !== undefined) set('bio', body.bio || null);
   if (body.avatarId !== undefined) {
     if (!/^avatar_\d+$/.test(body.avatarId)) return badRequest('Unknown avatar');
@@ -307,11 +315,12 @@ async function searchUsers(url: URL, userId: string, env: Env): Promise<Response
   if (q.length < 2) return json([]);
   const { results } = await env.DB.prepare(
     `SELECT ${USER_COLUMNS} FROM users
-     WHERE username LIKE ? ESCAPE '\\' AND id != ? AND password_hash IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM blocks WHERE blocker_id = users.id AND blocked_id = ?)
+     WHERE username LIKE ?1 ESCAPE '\\' AND id != ?2 AND password_hash IS NOT NULL AND (findable = 1 OR username = ?4)
+       AND NOT EXISTS (SELECT 1 FROM blocks WHERE blocker_id = users.id AND blocked_id = ?3)
      ORDER BY length(username) LIMIT 20`
-  ).bind(`@${q.replace(/[\\%_]/g, '\\$&')}%`, userId, userId).all<UserRow>();
-  return json(await Promise.all(results.map(u => mapPerson(u, url.origin, env))));
+  ).bind(`@${q.replace(/[\\%_]/g, '\\$&')}%`, userId, userId, `@${q}`).all<UserRow>();
+  // The id would match them to whoever they are inside a circle, so the username stands in for it.
+  return json(await Promise.all(results.map(async u => ({ ...(await mapPerson(u, url.origin, env)), id: u.username }))));
 }
 
 async function updatePushToken(request: Request, userId: string, env: Env): Promise<Response> {
@@ -391,7 +400,7 @@ async function getCircle(circleId: string, userId: string, origin: string, env: 
       json_group_array(cm.user_id) AS member_ids,
       c.vibe, c.type, c.privacy,
       NULL AS last_message, NULL AS last_message_time, 0 AS unread_count, c.created_by_user_id, c.cover_media_id,
-      c.gradient_index, c.upcoming_event, c.memory_highlight, c.invite_token, c.invite_expires_at
+      c.gradient_index, c.upcoming_event, c.memory_highlight, c.invite_token, c.invite_expires_at, c.listed, c.about
     FROM circles c
     LEFT JOIN circle_members cm ON cm.circle_id = c.id
     WHERE c.id = ? GROUP BY c.id`
@@ -423,7 +432,7 @@ async function getCircle(circleId: string, userId: string, origin: string, env: 
 async function createCircle(request: Request, userId: string, env: Env): Promise<Response> {
   const body = await request.json() as {
     name?: string; emoji?: string; vibe?: string;
-    type?: CircleRow['type']; privacy?: CircleRow['privacy']; memberIds?: string[]; gradientIndex?: number;
+    type?: CircleRow['type']; privacy?: CircleRow['privacy']; memberIds?: string[]; gradientIndex?: number; listed?: boolean; about?: string;
   };
   if (!body.name?.trim()) return badRequest('Circle name is required');
 
@@ -434,13 +443,14 @@ async function createCircle(request: Request, userId: string, env: Env): Promise
 
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO circles (id, name, emoji, vibe, type, privacy, gradient_index, created_by_user_id, invite_token, invite_expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', '+7 days'))`
+      `INSERT INTO circles (id, name, emoji, vibe, type, privacy, gradient_index, created_by_user_id, invite_token, listed, about, invite_expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', '+7 days'))`
     ).bind(
       id, body.name.trim(), body.emoji ?? '✨', body.vibe ?? 'new circle',
       body.type ?? 'Custom', body.privacy ?? 'Invite only',
       Number.isInteger(body.gradientIndex) && body.gradientIndex! >= 0 && body.gradientIndex! < 8
         ? body.gradientIndex : Math.floor(Math.random() * 8), userId, inviteToken,
+      body.listed === true ? 1 : 0, (typeof body.about === 'string' && body.about.trim().slice(0, 140)) || null,
     ),
     env.DB.prepare('INSERT INTO circle_members (circle_id, user_id, last_read_seq) SELECT ?, ?, COALESCE(MAX(seq), 0) FROM messages').bind(id, userId),
     ...invitees.map(uid => env.DB.prepare(
@@ -500,7 +510,11 @@ async function addMember(request: Request, circleId: string, userId: string, env
   const blocked = await env.DB.prepare('SELECT 1 FROM blocks WHERE blocker_id = ? AND blocked_id = ?')
     .bind(target.id, userId).first();
   if (blocked) return json({ ok: true, status: 'invited' });
-  if (await isCircleMember(circleId, target.id, env)) return json({ ok: true, status: 'member' });
+  if (await isCircleMember(circleId, target.id, env)) {
+    // Someone here under another name: saying so would give them away.
+    const hidden = await env.DB.prepare('SELECT 1 FROM circle_identities WHERE circle_id = ? AND user_id = ?').bind(circleId, target.id).first();
+    return json({ ok: true, status: hidden ? 'invited' : 'member' });
+  }
 
   await env.DB.prepare(
     'INSERT OR IGNORE INTO circle_invites (circle_id, user_id, invited_by) VALUES (?, ?, ?)'
@@ -575,7 +589,6 @@ async function joinByInvite(token: string, userId: string, env: Env): Promise<Re
 
 // ─── Message handlers ─────────────────────────────────────────────────────────
 
-const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200d|\ufe0f){1,8}$/u;
 
 async function react(request: Request, messageId: string, userId: string, env: Env): Promise<Response> {
   const { emoji } = await request.json() as { emoji?: string | null };
@@ -726,7 +739,7 @@ async function deleteAccount(request: Request, userId: string, env: Env): Promis
       `UPDATE messages SET deleted_at = COALESCE(deleted_at, CURRENT_TIMESTAMP), text = NULL, memory_caption = NULL,
          voice_duration = NULL, media_id = NULL WHERE sender_id = ?`).bind(userId),
     env.DB.prepare('UPDATE circles SET cover_media_id = NULL WHERE cover_media_id IN (SELECT id FROM media WHERE owner_user_id = ?)').bind(userId),
-    ...['circle_members', 'circle_identities', 'circle_invites', 'plan_members', 'plan_rsvps', 'plan_songs', 'stories', 'story_views', 'story_joins', 'song_votes']
+    ...['circle_members', 'circle_identities', 'circle_invites', 'plan_members', 'plan_rsvps', 'plan_songs', 'stories', 'story_views', 'story_joins', 'song_votes', 'posts', 'post_comments', 'post_reactions', 'circle_requests']
       .map(table => env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId)),
     env.DB.prepare('DELETE FROM circle_invites WHERE invited_by = ?').bind(userId),
     env.DB.prepare('DELETE FROM blocks WHERE blocker_id = ?1 OR blocked_id = ?1').bind(userId),
@@ -1301,7 +1314,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     const answerMatch = path.match(/^\/invites\/([^/]+)\/(accept|decline)$/);
     if (method === 'POST' && answerMatch)                 return await answerInvite(answerMatch[1], answerMatch[2], userId, env);
 
-    const shared = await social(request, path, url, userId, env, ctx);
+    const shared = await publicRoutes(request, path, url, userId, env, ctx) ?? await social(request, path, url, userId, env, ctx);
     if (shared) return shared;
 
     // Messages

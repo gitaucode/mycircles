@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Action, ActionMenu, Cover, Face, IconButton, T } from './ui';
 import LinkCard from './LinkCard';
 import { Font, Ink } from '../constants/theme';
-import { deleteMessage, FeedItem, Reaction, reactTo } from '../data/api';
+import { deleteMessage, deletePublicPost, FeedItem, PostItem, reactTo, reactToPublic, Tally } from '../data/api';
 import { useCircles } from '../hooks/useCircles';
 import { useSafety } from '../hooks/useSafety';
 import { ago } from '../lib/ago';
@@ -13,7 +13,7 @@ import { useToast } from '../providers/ToastProvider';
 
 const HEART = '❤️';
 const QUICK = [HEART, '😂', '🔥', '😮', '😢', '👍'];
-const openReply = (circleId: string, id: string) => router.push({ pathname: '/circle/[id]/chat', params: { id: circleId, reply: id } });
+const openPost = (id: string) => router.push(`/post/${id}`);
 
 // Shown at its own shape, within reason, so nobody's head is cut off.
 function Photo({ uri, label }: { uri: string; label: string }) {
@@ -22,18 +22,22 @@ function Photo({ uri, label }: { uri: string; label: string }) {
   return <Image source={{ uri }} accessibilityLabel={label} resizeMode="cover" style={{ width: '100%', aspectRatio: ratio, backgroundColor: Ink.wash }} />;
 }
 
+const tallyOf = (item: PostItem, me?: string): Tally[] => (item.public ? item.tally : item.reactions.map((r) => ({ emoji: r.emoji, count: r.userIds.length, mine: Boolean(me && r.userIds.includes(me)) })));
+
 // Tap the heart to love it, hold it for the others. The same reactions as in the chat.
-function Actions({ id, circleId, start, replies, me }: { id: string; circleId: string; start: Reaction[]; replies: number; me?: string }) {
+function Actions({ item, me, onComment }: { item: PostItem; me?: string; onComment: () => void }) {
   const toast = useToast();
+  const start = tallyOf(item, me), replies = item.replies;
   const [list, setList] = useState(start);
   const [open, setOpen] = useState(false);
   useEffect(() => { setList(start); }, [JSON.stringify(start)]);
-  const mine = list.find((r) => me && r.userIds.includes(me))?.emoji;
-  const total = list.reduce((sum, r) => sum + r.userIds.length, 0);
+  const mine = list.find((r) => r.mine)?.emoji;
+  const total = list.reduce((sum, r) => sum + r.count, 0);
   const rest = list.map((r) => r.emoji).filter((e) => e !== (mine ?? HEART)).slice(0, 3);
   async function react(emoji: string) {
     setOpen(false);
-    try { setList((await reactTo(id, mine === emoji ? null : emoji)).reactions); }
+    const next = mine === emoji ? null : emoji;
+    try { setList(item.public ? (await reactToPublic(item.id, next)).tally : tallyOf({ ...item, ...(await reactTo(item.id, next)) }, me)); }
     catch (e: any) { toast.show(e?.message ?? 'Could not react. Try again.', 'error'); }
   }
   return (
@@ -53,7 +57,7 @@ function Actions({ id, circleId, start, replies, me }: { id: string; circleId: s
           {rest.length > 0 && <T style={{ fontSize: 15, lineHeight: 21, letterSpacing: -2 }}>{rest.join('')} </T>}
           {total > 0 && <T as="label" color={Ink.muted} style={{ fontSize: 14 }}>{total}</T>}
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Reply${replies ? `, ${replies}` : ''}`} onPress={() => openReply(circleId, id)} style={s.action}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Comment${replies ? `, ${replies}` : ''}`} onPress={onComment} style={s.action}>
           <Ionicons name="chatbubble-outline" size={23} color={Ink.text} />
           {replies > 0 && <T as="label" color={Ink.muted} style={{ fontSize: 14 }}>{replies}</T>}
         </Pressable>
@@ -64,12 +68,9 @@ function Actions({ id, circleId, start, replies, me }: { id: string; circleId: s
   );
 }
 
-export default function FeedCard({ item, me, onGone }: { item: FeedItem; me?: string; onGone: () => void }) {
-  const toast = useToast();
+// `whole` is the post on its own page, with its comments under it.
+export default function FeedCard({ item, me, onGone, whole, onComment }: { item: FeedItem; me?: string; onGone: () => void; whole?: boolean; onComment?: () => void }) {
   const { circles } = useCircles();
-  const [menu, setMenu] = useState(false);
-  const { actionsFor, safety } = useSafety(item.circleId, onGone);
-
   if (item.kind === 'moment') {
     const [first, ...rest] = item.covers;
     return (
@@ -90,31 +91,48 @@ export default function FeedCard({ item, me, onGone }: { item: FeedItem; me?: st
       </Pressable>
     );
   }
+  return <Post item={item} me={me} onGone={onGone} whole={whole} onComment={onComment} />;
+}
 
-  const name = item.from.name.split(' ')[0], own = item.from.id === me;
+function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: string; onGone: () => void; whole?: boolean; onComment?: () => void }) {
+  const toast = useToast();
+  const [menu, setMenu] = useState(false);
+  const { actionsFor, safety } = useSafety(item.public ? null : item.circleId, onGone);
+  const own = item.public ? item.mine : item.from.id === me;
+  const first = item.from.name.split(' ')[0], name = item.public ? item.from.name : first;
+  // Inside a circle someone may go by another name, so only public posts lead to a person's page.
+  const about = () => (item.public ? router.push(`/person/${item.from.id.replace('@', '')}`) : router.push(`/circle/${item.circleId}/chat`));
+  const comment = onComment ?? (() => openPost(item.id));
   async function remove() {
-    try { await deleteMessage(item.id); onGone(); toast.show('Deleted', 'success'); }
+    try { await (item.public ? deletePublicPost(item.id) : deleteMessage(item.id)); onGone(); toast.show('Deleted', 'success'); }
     catch (e: any) { toast.show(e?.message ?? 'Not deleted. Try again.', 'error'); }
   }
   const actions: Action[] = [
-    { label: `Open ${item.circleName}`, icon: 'chatbubbles-outline', onPress: () => router.push(`/circle/${item.circleId}/chat`) },
-    ...(own ? [{ label: 'Delete for everyone', icon: 'trash-outline' as const, danger: true, onPress: remove }] : actionsFor({ userId: item.from.id, name, messageId: item.id })),
+    item.public ? { label: own ? 'See your public page' : `See ${first}'s page`, icon: 'person-outline', onPress: about }
+      : { label: `Open ${item.circleName}`, icon: 'chatbubbles-outline', onPress: about },
+    ...(own ? [{ label: item.public ? 'Delete' : 'Delete for everyone', icon: 'trash-outline' as const, danger: true, onPress: remove }]
+      : actionsFor({ userId: item.from.id, name: first, messageId: item.id, kind: 'post' })),
   ];
+  const words = item.text ? <T style={s.words}>{item.text}</T> : null;
   return (
-    <View style={s.post}>
+    <View style={[s.post, whole && { borderTopWidth: 0, paddingTop: 0 }]}>
       <View style={s.head}>
         <Face face={item.from.face} size={42} />
-        <Pressable accessibilityRole="button" accessibilityLabel={`Open ${item.circleName}`} onPress={() => router.push(`/circle/${item.circleId}/chat`)} style={{ flex: 1 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={item.public ? `See ${name}'s page` : `Open ${item.circleName}`} onPress={about} style={{ flex: 1 }}>
           <T as="label" numberOfLines={1} style={{ fontFamily: Font.strong }}>{own ? 'You' : name}</T>
-          <T as="small" color={Ink.muted} numberOfLines={1}>{item.circleName}, {ago(item.at)}</T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Ionicons name={item.public ? 'globe-outline' : 'lock-closed'} size={item.public ? 13 : 11} color={Ink.muted} />
+            <T as="small" color={Ink.muted} numberOfLines={1} style={{ flex: 1 }}>{item.public ? 'Everyone' : item.circleName}, {ago(item.at)}</T>
+          </View>
         </Pressable>
-        <IconButton icon="ellipsis-vertical" label={`More about ${own ? 'your' : `${name}'s`} post`} size={19} color={Ink.muted} onPress={() => setMenu(true)} />
+        <IconButton icon="ellipsis-vertical" label={`More about ${own ? 'your' : `${first}'s`} post`} size={19} color={Ink.muted} onPress={() => setMenu(true)} />
       </View>
-      {item.text ? <T style={s.words}>{item.text}</T> : null}
+      {item.public && item.hidden ? <T as="small" color={Ink.accent} style={{ paddingHorizontal: 16 }}>Only you can see this. People reported it, and we are checking.</T> : null}
+      {words && !whole ? <Pressable accessibilityRole="button" accessibilityLabel={`${item.text}. Open post`} onPress={() => openPost(item.id)}>{words}</Pressable> : words}
       {item.photoUri ? <Photo uri={item.photoUri} label={`Photo from ${item.from.name}`} /> : null}
       {item.url ? <LinkCard url={item.url} known={item.link} wide /> : null}
-      <Actions id={item.id} circleId={item.circleId} start={item.reactions} replies={item.replies} me={me} />
-      <ActionMenu title={own ? 'Your post' : `${name}'s post`} actions={menu ? actions : null} onClose={() => setMenu(false)} />
+      <Actions item={item} me={me} onComment={comment} />
+      <ActionMenu title={own ? 'Your post' : `${first}'s post`} actions={menu ? actions : null} onClose={() => setMenu(false)} />
       {safety}
     </View>
   );

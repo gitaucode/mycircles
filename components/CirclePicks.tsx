@@ -9,11 +9,11 @@ import { useCircles } from '../hooks/useCircles';
 export function startPicks(from: string | undefined, circles: { id: string }[]) {
   return from ? [from] : circles.length === 1 ? [circles[0].id] : [];
 }
-export default function CirclePicks({ picked, onChange, one }: { picked: string[]; onChange: (next: string[]) => void; one?: boolean }) {
+export default function CirclePicks({ picked, onChange, one, which }: { picked: string[]; onChange: (next: string[]) => void; one?: boolean; which?: boolean }) {
   const { circles } = useCircles();
   return (
     <View style={{ gap: 10 }}>
-      <T as="label">{one ? 'Which circle?' : 'Who can see it?'}</T>
+      <T as="label">{one ? 'Which circle?' : which ? 'Which ones?' : 'Who can see it?'}</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {circles.map((circle) => {
           const on = picked.includes(circle.id);

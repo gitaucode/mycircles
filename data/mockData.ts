@@ -25,6 +25,8 @@ export type Circle = {
   vibe: string;
   type: 'Friends' | 'Family' | 'Campus' | 'Creators' | 'Work' | 'Custom';
   privacy: 'Invite only' | 'Approval required';
+  listed?: boolean; // strangers can find it and ask to join
+  about?: string;
   lastMessage?: string;
   lastMessageTime?: string;
   unreadCount?: number;

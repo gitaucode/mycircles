@@ -16,7 +16,9 @@ export default function NotificationTaps() {
       });
       const open = (response: import('expo-notifications').NotificationResponse | null) => {
         const circleId = response?.notification.request.content.data?.circleId;
+        const path = response?.notification.request.content.data?.path;
         if (typeof circleId === 'string') router.push(`/circle/${circleId}/chat`);
+        else if (typeof path === 'string' && /^\/(happening|post\/[\w-]+)$/.test(path)) router.push(path as any);
       };
       open(Notifications.getLastNotificationResponse());
       Notifications.clearLastNotificationResponse();

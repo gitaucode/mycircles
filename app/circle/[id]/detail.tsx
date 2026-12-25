@@ -9,12 +9,14 @@ import { Action, ActionMenu, Backdrop, Button, Confirm, Cover, glass, Face, Fiel
 import { Ink } from '../../../constants/theme';
 import {
   addCircleMember, AuthUser, Member, removeMember, CircleDetails, deleteCircle, getCircleDetails,
-  inviteLinkFor, setCircleCover, searchUsers,
+  inviteLinkFor, setCircleCover, searchUsers, setListing,
 } from '../../../data/api';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useCircles } from '../../../hooks/useCircles';
 import Pull from '../../../components/Pull';
+import JoinAsks from '../../../components/JoinAsks';
 import Plans from '../../../components/Plans';
+import Toggle from '../../../components/Toggle';
 import { useSafety } from '../../../hooks/useSafety';
 import { useToast } from '../../../providers/ToastProvider';
 
@@ -136,7 +138,9 @@ export default function CircleScreen() {
                   <Ionicons name="chevron-forward" size={20} color={Ink.soft} />
                 </Pressable>
               )}
+              {owner && <JoinAsks key={tick} circleId={id} onAnswered={() => { load(); refresh(); }} />}
               <Invite id={id} name={circle?.name ?? ''} token={details?.inviteToken} memberIds={members.map((m) => m.id)} />
+              {owner && details && <Listing id={id} listed={Boolean(details.listed)} about={details.about ?? ''} />}
               <View style={[s.card, glass]}>
                 <T as="heading">Who's here</T>
                 {failed && <Button label="Could not load. Try again" kind="glass" onPress={load} />}
@@ -162,6 +166,29 @@ export default function CircleScreen() {
       <Confirm open={leaving} busy={busy} onNo={() => setLeaving(false)} onYes={leave} action={owner ? 'Delete' : 'Leave'}
         title={owner ? `Delete ${circle?.name}?` : `Leave ${circle?.name}?`}
         text={owner ? 'Every message, photo and plan will be gone for everyone. You cannot undo this.' : 'You will stop seeing its messages. You need a new invite to come back.'} />
+    </View>
+  );
+}
+
+// Off unless the owner turns it on: then strangers can find the circle and ask, and the owner answers.
+function Listing({ id, listed, about }: { id: string; listed: boolean; about: string }) {
+  const toast = useToast();
+  const [on, setOn] = useState(listed);
+  const [words, setWords] = useState(about);
+  const [saved, setSaved] = useState(about);
+  const [busy, setBusy] = useState(false);
+  async function save(next: boolean, text: string) {
+    setBusy(true);
+    try { await setListing(id, next, text.trim()); setOn(next); setSaved(text.trim()); if (next && text.trim() !== saved) toast.show('Saved', 'success'); }
+    catch (e: any) { toast.show(e?.message ?? 'Not saved. Try again.', 'error'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <View style={[s.card, glass]}>
+      <Toggle label="Let people find this circle" disabled={busy} on={on} onChange={(next) => save(next, words)}
+        note={on ? 'Anyone can see its name, photo and how many people are in it, and ask to join. You decide who gets in.' : 'Off: only people you invite know it exists.'} />
+      {on && <Field label="What is it about?" value={words} onChangeText={setWords} maxLength={140} placeholder="Hikes around Nairobi, every other Saturday" />}
+      {on && words.trim() !== saved && <Button label="Save" busy={busy} onPress={() => save(true, words)} />}
     </View>
   );
 }

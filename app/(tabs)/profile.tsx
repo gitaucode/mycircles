@@ -100,6 +100,7 @@ export default function YouScreen() {
               <View>
                 <View style={s.bar}>
                   <T as="label" color={Ink.muted} style={{ flex: 1 }}>{user?.username}</T>
+                  <IconButton icon="globe-outline" label="What everyone sees" size={23} onPress={() => router.push(`/person/${user?.username.replace('@', '')}`)} />
                   <IconButton icon="settings-outline" label="Settings" size={23} onPress={() => router.push('/settings')} />
                 </View>
                 <View style={s.top}>

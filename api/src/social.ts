@@ -219,7 +219,7 @@ const STAMP = (column: string) => `substr(replace(${column}, ' ', 'T'), 1, 19)`;
 type FeedMessage = FaceRow & { id: string; circle_id: string; circle_name: string; type: string; text: string | null; media_id: string | null; memory_caption: string | null; post_id: string | null; created_at: string; sort: string };
 
 // `own` narrows it to what this person posted, for their own page.
-async function feed(userId: string, before: string, origin: string, env: Env, own = false) {
+async function feed(userId: string, before: string, origin: string, env: Env, own = false, only = '') {
   const now = new Date().toISOString();
   const [{ results: posts }, { results: moments }] = await Promise.all([
     env.DB.prepare(
@@ -227,10 +227,10 @@ async function feed(userId: string, before: string, origin: string, env: Env, ow
          ${STAMP('m.created_at')} || '|' || m.id AS sort
        FROM messages m JOIN circles c ON c.id = m.circle_id JOIN users u ON u.id = m.sender_id ${identity('m.sender_id', 'm.circle_id')}
        WHERE m.circle_id IN ${MINE} AND m.deleted_at IS NULL AND ${own ? 'm.sender_id = ?1' : unblocked('m.sender_id')}
-         AND (m.post_id IS NULL OR NOT EXISTS (SELECT 1 FROM messages e WHERE e.post_id = m.post_id AND e.sender_id = m.sender_id AND e.seq < m.seq AND e.deleted_at IS NULL AND e.circle_id IN ${MINE}))
+         ${only ? 'AND m.id = ?3' : ''} AND (m.post_id IS NULL ${only ? 'OR 1' : ''} OR NOT EXISTS (SELECT 1 FROM messages e WHERE e.post_id = m.post_id AND e.sender_id = m.sender_id AND e.seq < m.seq AND e.deleted_at IS NULL AND e.circle_id IN ${MINE}))
          AND (m.type = 'memory' OR (m.type = 'text' AND (m.post_id IS NOT NULL OR ${HAS_LINK}))))
        WHERE sort < ?2 ORDER BY sort DESC LIMIT ${PAGE + 1}`
-    ).bind(userId, before).all<FeedMessage>(),
+    ).bind(...[userId, before, ...(only ? [only] : [])]).all<FeedMessage>(),
     env.DB.prepare(
       `SELECT * FROM (SELECT q.*, c.name AS circle_name, ${STAMP('q.reveals_at')} || '|' || q.id AS sort,
          (SELECT COUNT(*) FROM moment_photos mp WHERE mp.plan_id = q.id AND ${unblocked('mp.user_id')}) AS photos
@@ -238,7 +238,7 @@ async function feed(userId: string, before: string, origin: string, env: Env, ow
        WHERE photos > 0 AND sort < ?2 ORDER BY sort DESC LIMIT ${PAGE + 1}`
     ).bind(userId, before, now).all<MomentPlan & { circle_name: string; photos: number; sort: string }>(),
   ]);
-  if (own) moments.length = 0;
+  if (own || only) moments.length = 0;
   const all = [...posts.map((row) => ({ sort: row.sort, post: row, moment: null })), ...moments.map((row) => ({ sort: row.sort, post: null, moment: row }))]
     .sort((a, b) => (a.sort < b.sort ? 1 : -1));
   const page = all.slice(0, PAGE);
@@ -269,6 +269,21 @@ async function feed(userId: string, before: string, origin: string, env: Env, ow
     };
   }))).filter((item) => item !== null);
   return { items, next: all.length > PAGE ? page[page.length - 1].sort : null };
+}
+
+// A post in a circle, for its members. Its comments are the replies in the chat, under the names used there.
+export async function oneCirclePost(id: string, userId: string, origin: string, env: Env): Promise<Response> {
+  const [post] = (await feed(userId, '~', origin, env, false, id)).items;
+  if (!post) return notFound();
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM (SELECT m.id, m.type, m.text, m.memory_caption, m.created_at, m.seq, m.sender_id AS user_id, ${FACE} FROM messages m JOIN users u ON u.id = m.sender_id ${identity('m.sender_id', 'm.circle_id')}
+       WHERE m.reply_to = ?2 AND m.circle_id = ?3 AND m.deleted_at IS NULL AND ${unblocked('m.sender_id')} ORDER BY m.seq DESC LIMIT 200) ORDER BY seq`
+  ).bind(userId, id, post.circleId).all<FaceRow & { id: string; type: string; text: string | null; memory_caption: string | null; created_at: string }>();
+  return json({
+    post,
+    comments: await Promise.all(results.map(async (m) => ({ id: m.id, at: isoTime(m.created_at), mine: m.user_id === userId, from: await person(m, origin, env),
+      text: m.text ?? (m.type === 'voice' ? 'Sent a voice note in the chat' : m.memory_caption ?? 'Sent a photo in the chat') }))),
+  });
 }
 
 async function home(userId: string, origin: string, env: Env): Promise<Response> {

@@ -11,6 +11,7 @@ import { Ink } from '../constants/theme';
 import { createCircle, inviteLinkFor, setCircleCover } from '../data/api';
 import { sendOnWhatsApp, shareInvite } from '../lib/invite';
 import Ring from './Ring';
+import Toggle from './Toggle';
 import { Circle } from '../data/mockData';
 
 const TYPES: Circle['type'][] = ['Friends', 'Family', 'Campus', 'Work', 'Creators'];
@@ -28,6 +29,7 @@ export default function CircleForm({ title, first, onClose, onCreated }: {
   const [created, setCreated] = useState<string | null>(null);
   const [link, setLink] = useState('');
   const [inviting, setInviting] = useState(false);
+  const [listed, setListed] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const { user } = useAuth();
   const { refresh } = useCircles();
@@ -56,7 +58,7 @@ export default function CircleForm({ title, first, onClose, onCreated }: {
     setBusy(true);
     setError('');
     try {
-      const { id, inviteToken } = await createCircle({ name: name.trim(), type });
+      const { id, inviteToken } = await createCircle({ name: name.trim(), type, listed });
       setLink(inviteLinkFor(inviteToken));
       setCreated(id);
       refresh();
@@ -140,6 +142,7 @@ export default function CircleForm({ title, first, onClose, onCreated }: {
           ))}
         </View>
       </View>
+      {!first && <Toggle label="Let people find this circle" note={listed ? 'Anyone can see its name and photo and ask to join. You decide who gets in.' : 'Off: only people you invite know it exists.'} on={listed} onChange={setListed} />}
       <Pressable accessibilityRole="link" onPress={() => (first ? router.push('/modal/join-circle') : router.replace('/modal/join-circle'))} style={{ minHeight: 44, justifyContent: 'center' }}>
         <T color={Ink.muted}>Got an invite? <T as="label">Join a circle instead</T></T>
       </Pressable>

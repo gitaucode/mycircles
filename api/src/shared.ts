@@ -233,27 +233,30 @@ export async function notifyCircleMembers(env: Env, circleId: string, senderId: 
     const { results } = await env.DB.prepare(
       'SELECT u.push_token FROM users u JOIN circle_members cm ON u.id = cm.user_id WHERE cm.circle_id = ? AND u.id != ? AND u.push_token IS NOT NULL AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = u.id AND b.blocked_id = ?)'
     ).bind(circleId, senderId, senderId).all<{ push_token: string }>();
-    
-    const tokens = results.map(r => r.push_token).filter(Boolean);
-    if (tokens.length === 0) return;
-    
-    const messages = tokens.map(to => ({
-      to,
-      sound: 'default',
-      title,
-      body,
-      channelId: 'default',
-      data: { circleId }, // opens this chat when tapped
-    }));
-    
-    await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(messages)
-    });
+    await push(results.map(r => r.push_token), title, body, { circleId }); // opens this chat when tapped
   } catch (e) {
     console.error('Push error:', e);
   }
+}
+
+// To these people and nobody else. `data` says what opens when they tap it.
+export async function pushTo(env: Env, userIds: string[], title: string, body: string, data: { circleId?: string; path?: string }) {
+  try {
+    const { results } = await env.DB.prepare('SELECT push_token FROM users WHERE push_token IS NOT NULL AND id IN (SELECT value FROM json_each(?))')
+      .bind(JSON.stringify(userIds)).all<{ push_token: string }>();
+    await push(results.map(r => r.push_token), title, body, data);
+  } catch (e) {
+    console.error('Push error:', e);
+  }
+}
+
+async function push(tokens: string[], title: string, body: string, data: { circleId?: string; path?: string }) {
+  if (tokens.length === 0) return;
+  await fetch('https://exp.host/--/api/v2/push/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(tokens.map(to => ({ to, sound: 'default', title, body, channelId: 'default', data }))),
+  });
 }
 
 // A line the app adds to a chat by itself, such as "The camera is open". Tapping it opens the plan.
@@ -265,3 +268,5 @@ export async function postNotice(env: Env, circleId: string, senderId: string, t
   const row = await env.DB.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).bind(id).first<MessageRow>();
   if (row) await room(circleId, env).broadcast(JSON.stringify({ event: 'message', message: await mapMessage(row, '', env) })).catch(() => {});
 }
+
+export const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200d|\ufe0f){1,8}$/u;

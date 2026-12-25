@@ -235,6 +235,10 @@ export function getPlanRsvps(planId: string): Promise<PlanRsvp[]> {
   return request<PlanRsvp[]>(`/plans/${planId}/rsvps`);
 }
 
+// Android often calls a photo an unknown file, so its label only counts when it says photo or sound.
+const KINDS: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic', heif: 'image/heif', m4a: 'audio/mp4', webm: 'audio/webm' };
+const typeOf = (label: string, uri: string, given?: string) => [label, given ?? '', KINDS[uri.split(/[?#]/)[0].split('.').pop()?.toLowerCase() ?? ''] ?? ''].find((t) => /^(image|audio)\//.test(t)) ?? 'image/jpeg';
+
 export async function uploadMedia(fileUri: string, mimeType?: string, circleId?: string): Promise<{ id: string; key: string }> {
   const token = await getAuthToken();
   const fileResp = await fetch(fileUri);
@@ -243,7 +247,7 @@ export async function uploadMedia(fileUri: string, mimeType?: string, circleId?:
     method: 'POST',
     headers: {
       // The file's own type wins: browsers record webm, phones record m4a.
-      'Content-Type': blob.type || mimeType || 'image/jpeg',
+      'Content-Type': typeOf(blob.type, fileUri, mimeType),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(circleId ? { 'X-Circle-Id': circleId } : {}),
     },

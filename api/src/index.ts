@@ -1198,20 +1198,39 @@ async function getPlanRsvps(planId: string, userId: string, origin: string, env:
 
 // ─── Media handlers ───────────────────────────────────────────────────────────
 
+// What a file really is, from its first bytes. Phones often send photos and recordings labelled as an unknown file.
+function sniff(b: Uint8Array): string | null {
+  const text = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (text(0, 8) === '\x89PNG\r\n\x1a\n') return 'image/png';
+  if (text(0, 4) === 'GIF8') return 'image/gif';
+  if (text(0, 4) === 'RIFF') return text(8, 12) === 'WEBP' ? 'image/webp' : text(8, 12) === 'WAVE' ? 'audio/wav' : null;
+  if (text(4, 8) === 'ftyp') return /^(hei|hev|mif1|msf1)/.test(text(8, 12)) ? 'image/heic' : /^(M4A|mp4|isom|iso|3gp|dash)/.test(text(8, 12)) ? 'audio/mp4' : null;
+  if (text(0, 4) === 'OggS') return 'audio/ogg';
+  if (b[0] === 0xff && (b[1] & 0xf6) === 0xf0) return 'audio/aac';
+  if (text(0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'audio/mpeg';
+  return null;
+}
+const UPLOADABLE = /^(image\/(jpeg|jpg|png|webp|gif|heic|heif)|audio\/[\w.+-]+)$/;
+
 async function uploadMedia(request: Request, userId: string, env: Env): Promise<Response> {
-  const contentType = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
+  let contentType = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
   const circleId    = request.headers.get('X-Circle-Id');
-  if (!/^(image\/(jpeg|jpg|png|webp|gif|heic|heif)|audio\/[\w.+-]+)$/.test(contentType))
-    return badRequest('Only photos and voice notes can be uploaded');
   if (circleId && !await isCircleMember(circleId, userId, env)) return unauthorized();
   const size = Number(request.headers.get('Content-Length'));
   if (!size) return json({ message: 'File size is required' }, { status: 411 });
   if (size > 15 * 1024 * 1024) return json({ message: 'Files can be up to 15 MB' }, { status: 413 });
+  let file: ReadableStream | ArrayBuffer | null = request.body;
+  if (!UPLOADABLE.test(contentType)) {
+    file = await request.arrayBuffer();
+    contentType = sniff(new Uint8Array(file, 0, Math.min(16, file.byteLength))) ?? '';
+    if (!contentType) return badRequest('Only photos and voice notes can be uploaded');
+  }
   const extension   = contentType.split('/')[1].replace(/[^a-z0-9]/g, '');
   const id          = crypto.randomUUID();
   const key         = `${circleId ? `circles/${circleId}` : `users/${userId}`}/${id}.${extension}`;
 
-  await env.MEDIA.put(key, request.body, { httpMetadata: { contentType } });
+  await env.MEDIA.put(key, file, { httpMetadata: { contentType } });
   await env.DB.prepare(
     `INSERT INTO media (id, owner_user_id, circle_id, r2_key, content_type, size_bytes) VALUES (?, ?, ?, ?, ?, ?)`
   ).bind(id, userId, circleId, key, contentType, Number(request.headers.get('Content-Length')) || null).run();

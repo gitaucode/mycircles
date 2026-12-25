@@ -5,6 +5,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Cover, Face, IconButton, T } from '../../components/ui';
 import FeedCard from '../../components/FeedCard';
+import FirstSteps, { CirclesToJoin } from '../../components/FirstSteps';
 import Composer from '../../components/Composer';
 import Pull from '../../components/Pull';
 import { Font, Ink } from '../../constants/theme';
@@ -140,7 +141,9 @@ export default function FeedScreen() {
                 <IconButton icon="search" label="Find people and circles" size={22} onPress={() => router.push('/discover')} />
                 <Bell count={invites + asks} />
               </View>
+              {user && !isLoading && home && <FirstSteps key={user.id} me={user.id} circles={circles} planned={home.free.some((f) => f.mine || f.free!.going) || cameras.length > 0} />}
               {(open || circles.length > 0) && <Composer side={side} />}
+              {open && !isLoading && !circles.length && <CirclesToJoin />}
               {!open && circles.length > 0 && <View style={{ paddingTop: 2 }}><Stories rings={home?.stories ?? []} /></View>}
             </View>
           }
@@ -154,13 +157,10 @@ export default function FeedScreen() {
                   </View>
                 ) : quiet ? (
                   <View style={s.empty}>
-                    <T as="heading" style={{ textAlign: 'center' }}>{circles.length ? 'Quiet in here' : 'Start with your people'}</T>
+                    <T as="heading" style={{ textAlign: 'center' }}>{circles.length ? 'Quiet in here' : 'Nothing here yet'}</T>
                     <T color={Ink.soft} style={{ textAlign: 'center', marginBottom: 8 }}>
-                      {circles.length ? 'Photos, videos, songs and posts from your circles show up here.' : 'Make a circle for friends, family or campus. Everything here comes from them.'}
+                      {circles.length ? 'Photos, videos, songs and posts from your circles show up here.' : 'Once you are in a circle, what your people share shows up here.'}
                     </T>
-                    {!circles.length && (
-                      <><Button label="New circle" onPress={() => router.push('/modal/create-circle')} /><Button label="Join with an invite" kind="glass" onPress={() => router.push('/modal/join-circle')} /></>
-                    )}
                   </View>
                 ) : null
           }

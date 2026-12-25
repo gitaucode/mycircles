@@ -139,7 +139,7 @@ export default function RegisterScreen() {
           <T as="title" style={s.title}>Last one: a password</T>
           <Field {...box} label="Password" value={password} onChangeText={(t) => { setPassword(t); setError(''); }} placeholder="Password" secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" returnKeyType="go" maxLength={200}
             error={error || undefined} hint="At least 6 characters. Longer is safer." />
-          <T as="small">By creating an account you confirm that you are 18 or over and agree to our <T as="small" accessibilityRole="link" onPress={openRules} style={{ textDecorationLine: 'underline' }}>community rules</T> and <T as="small" accessibilityRole="link" onPress={openPrivacy} style={{ textDecorationLine: 'underline' }}>privacy policy</T>.</T>
+          <T as="small">By creating an account you confirm that you are 19 or over and agree to our <T as="small" accessibilityRole="link" onPress={openRules} style={{ textDecorationLine: 'underline' }}>community rules</T> and <T as="small" accessibilityRole="link" onPress={openPrivacy} style={{ textDecorationLine: 'underline' }}>privacy policy</T>.</T>
         </View>
       )}
       {step === 'name' && (

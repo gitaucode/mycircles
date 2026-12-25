@@ -3,7 +3,7 @@ import { ChatMessage, reactTo, deleteMessage, getBlocks, getMessages, getSocketT
 
 export type { ChatMessage };
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
+import { API_URL } from '../constants/server';
 const PAGE = 100;
 // The socket delivers messages instantly. Polling only covers for it when it is down.
 const POLL_OFFLINE_MS = 5000;
@@ -36,7 +36,7 @@ export function useMessages(circleId: string) {
   const blocked = useRef(new Set<string>());
 
   useEffect(() => {
-    if (!circleId || !API_URL) { setIsLoading(false); return; }
+    if (!circleId) { setIsLoading(false); return; }
     let active = true;
     let socket: WebSocket | null = null;
     let connected = false;
@@ -92,7 +92,7 @@ export function useMessages(circleId: string) {
         const { ticket } = await getSocketTicket(circleId);
         if (!active) return;
         socket = new WebSocket(
-          `${API_URL!.replace(/^http/, 'ws')}/circles/${circleId}/socket?ticket=${encodeURIComponent(ticket)}`,
+          `${API_URL.replace(/^http/, 'ws')}/circles/${circleId}/socket?ticket=${encodeURIComponent(ticket)}`,
         );
         live.current = socket;
         socket.onopen = () => {

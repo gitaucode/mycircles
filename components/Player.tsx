@@ -7,7 +7,7 @@ import { LinkInfo } from '../data/api';
 export const playsHere = true;
 export const showsWhole = true;
 
-const SITE = process.env.EXPO_PUBLIC_INVITE_URL ?? 'https://my-circles-test.stephen-gitau.workers.dev';
+import { SITE } from '../constants/server';
 const HEIGHT = { song: 152, list: 352 };
 const others = new Set<(tapped: object) => void>(); // touching one player quiets the rest
 

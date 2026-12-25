@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
+import { API_URL } from '../constants/server';
 import { ApiError, AuthUser, changePassword as sendNewPassword, getMe, loginUser, registerUser, resetPassword as sendReset, syncPushToken, updateMe, uploadMedia } from '../data/api';
 import { getAuthToken, removeAuthToken, setAuthToken } from '../data/authStorage';
 
@@ -174,7 +175,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const change: Parameters<typeof updateMe>[0] = fields;
     if (photoUri === null) {
       change.photoMediaId = null;
-    } else if (photoUri && !photoUri.startsWith(`${process.env.EXPO_PUBLIC_API_URL}/media/`)) {
+    } else if (photoUri && !photoUri.startsWith(`${API_URL}/media/`)) {
       // A photo just picked on this device: upload it, then point the profile at it.
       change.photoMediaId = (await uploadMedia(photoUri)).id;
     }

@@ -1,7 +1,7 @@
 import { Circle, Face } from './mockData';
 import { getAuthToken } from './authStorage';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
+import { API_URL, SITE } from '../constants/server';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number) {
@@ -11,10 +11,6 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!API_URL) {
-    throw new ApiError('EXPO_PUBLIC_API_URL is not configured', 0);
-  }
-
   const token = await getAuthToken();
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
@@ -230,7 +226,6 @@ export function getPlanRsvps(planId: string): Promise<PlanRsvp[]> {
 }
 
 export async function uploadMedia(fileUri: string, mimeType?: string, circleId?: string): Promise<{ id: string; key: string }> {
-  if (!API_URL) throw new ApiError('API_URL not configured', 0);
   const token = await getAuthToken();
   const fileResp = await fetch(fileUri);
   const blob = await fileResp.blob();
@@ -318,13 +313,7 @@ export function getSocketTicket(circleId: string): Promise<{ ticket: string }> {
   return request<{ ticket: string }>(`/circles/${circleId}/socket-ticket`, { method: 'POST' });
 }
 
-// Set EXPO_PUBLIC_INVITE_URL to the address where the web version is hosted.
-export function inviteLinkFor(token: string): string {
-  const base = process.env.EXPO_PUBLIC_INVITE_URL
-    || (typeof window !== 'undefined' && window.location?.origin);
-  // Without a web address, fall back to a link that opens the installed app.
-  return base ? `${base.replace(/\/+$/, '')}/invite/${token}` : `my-circles://invite/${token}`;
-}
+export function inviteLinkFor(token: string): string { return `${SITE}/invite/${token}`; }
 
 export function markRead(circleId: string, seq: number): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>(`/circles/${circleId}/read`, { method: 'POST', body: JSON.stringify({ seq }) });

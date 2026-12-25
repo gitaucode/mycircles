@@ -43,6 +43,7 @@ export default function RootLayout() {
               <Stack.Screen name="modal/new-story" options={modal} />
               <Stack.Screen name="modal/edit-photo" options={{ animation: 'fade', gestureEnabled: false }} />
               <Stack.Screen name="modal/free" options={modal} />
+              <Stack.Screen name="modal/cover" options={modal} />
               <Stack.Screen name="modal/new-chat" options={modal} />
               <Stack.Screen name="modal/new-plan" options={modal} />
               <Stack.Screen name="modal/create-circle" options={modal} />

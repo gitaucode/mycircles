@@ -9,7 +9,7 @@ import { Action, ActionMenu, Backdrop, Button, Confirm, Cover, glass, Face, Fiel
 import { Font, Ink } from '../../../constants/theme';
 import {
   addCircleMember, AuthUser, Member, removeMember, CircleDetails, deleteCircle, getCircleDetails, getHome, Home,
-  inviteLinkFor, setCircleCover, searchUsers, setListing, setModerator,
+  inviteLinkFor, searchUsers, setListing, setModerator,
 } from '../../../data/api';
 import { useAuth } from '../../../contexts/AuthContext';
 import { editPhoto } from '../../../lib/photoEditor';
@@ -38,7 +38,6 @@ export default function CircleScreen() {
   const [failed, setFailed] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [painting, setPainting] = useState(false);
   const circle = circles.find((c) => c.id === id) ?? details;
   const members = details?.members ?? [];
   const { user } = useAuth();
@@ -87,20 +86,6 @@ export default function CircleScreen() {
   const unread = circle?.unreadCount ?? 0;
   useFocusEffect(useCallback(() => { load(); loadFree(); }, [load, loadFree])); // also after changing your profile here
 
-  async function changeCover() {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [4, 5], quality: 0.8 });
-    if (result.canceled) return;
-    setPainting(true);
-    try {
-      setDetails(await setCircleCover(id, result.assets[0].uri));
-      await refresh();
-    } catch (e: any) {
-      toast.show(e?.message ?? 'Cover not saved. Try again.', 'error');
-    } finally {
-      setPainting(false);
-    }
-  }
-
   async function leave() {
     setBusy(true);
     try {
@@ -137,7 +122,7 @@ export default function CircleScreen() {
           <View style={[s.heroBar, { paddingTop: insets.top + 8 }]}>
             <IconButton icon="chevron-back" label="Back" size={22} back="rgba(10,8,14,0.45)" onPress={goBack} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <IconButton icon={painting ? 'hourglass-outline' : 'camera-outline'} label="Change cover photo" size={21} back="rgba(10,8,14,0.45)" disabled={painting} onPress={changeCover} />
+              <IconButton icon="camera-outline" label="Change cover photo" size={21} back="rgba(10,8,14,0.45)" onPress={() => router.push({ pathname: '/modal/cover', params: { id } })} />
               <IconButton icon="musical-notes-outline" label="Playlist" size={20} back="rgba(10,8,14,0.45)" onPress={() => router.push(`/music/${id}`)} />
             </View>
           </View>

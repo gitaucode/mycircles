@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Button, Cover, Face, Field, Sheet, T } from './ui';
 import { useAuth } from '../contexts/AuthContext';
 import { useCircles } from '../hooks/useCircles';
@@ -10,6 +8,7 @@ import { useToast } from '../providers/ToastProvider';
 import { Ink } from '../constants/theme';
 import { createCircle, inviteLinkFor, setCircleCover } from '../data/api';
 import { sendOnWhatsApp, shareInvite } from '../lib/invite';
+import CoverPicker, { startCover } from './CoverPicker';
 import Ring from './Ring';
 import Toggle from './Toggle';
 import { Circle } from '../data/mockData';
@@ -30,15 +29,12 @@ export default function CircleForm({ title, first, onClose, onCreated }: {
   const [link, setLink] = useState('');
   const [inviting, setInviting] = useState(false);
   const [listed, setListed] = useState(false);
+  const [stuck, setStuck] = useState(false); // the cover would not save, so let them go on without it
   const [photo, setPhoto] = useState<string | null>(null);
   const { user } = useAuth();
   const { refresh } = useCircles();
   const toast = useToast();
 
-  async function choose() {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [4, 5], quality: 0.8 });
-    if (!result.canceled) setPhoto(result.assets[0].uri);
-  }
   async function saveCover() {
     if (!created || !photo) return;
     setBusy(true);
@@ -48,6 +44,7 @@ export default function CircleForm({ title, first, onClose, onCreated }: {
       setInviting(true);
     } catch (e: any) {
       toast.show(e?.message ?? 'Cover not saved. Try again.', 'error');
+      setStuck(true);
     } finally {
       setBusy(false);
     }
@@ -60,6 +57,7 @@ export default function CircleForm({ title, first, onClose, onCreated }: {
     try {
       const { id, inviteToken } = await createCircle({ name: name.trim(), type, listed });
       setLink(inviteLinkFor(inviteToken));
+      setPhoto(startCover(type)); // so no circle ends up without one
       setCreated(id);
       refresh();
     } catch (e: any) {
@@ -100,17 +98,12 @@ export default function CircleForm({ title, first, onClose, onCreated }: {
 
   if (created) {
     return (
-      <Sheet solid={first} title="Add a cover photo" onClose={null} footer={
+      <Sheet solid title="Give it a cover" onClose={null} footer={
         <View style={{ gap: 8 }}>
-          {photo ? <Button label="Use this photo" busy={busy} onPress={saveCover} /> : <Button label="Choose a photo" onPress={choose} />}
-          <Button label={photo ? 'Choose another' : 'Skip for now'} kind="glass" disabled={busy} onPress={photo ? choose : () => setInviting(true)} />
+          <Button label="Use this cover" busy={busy} onPress={saveCover} />
+          {stuck && <Button label="Do this later" kind="glass" disabled={busy} onPress={() => { setPhoto(null); setInviting(true); }} />}
         </View>}>
-        <View style={s.cover}>
-          <Cover circle={{ coverUri: photo ?? undefined, faces: user ? [user as any] : [], gradientIndex: user?.gradientIndex }} />
-          <LinearGradient colors={['rgba(10,8,14,0)', 'rgba(10,8,14,0.9)']} locations={[0.45, 1]} style={StyleSheet.absoluteFill} />
-          <T as="title" style={{ textAlign: 'center' }}>{name.trim()}</T>
-        </View>
-        <T color={Ink.soft} style={{ textAlign: 'center' }}>A photo of all of you works best. It sets the mood of the whole circle, and anyone in it can change it.</T>
+        <CoverPicker name={name.trim()} value={photo} onChange={setPhoto} />
       </Sheet>
     );
   }
@@ -152,6 +145,5 @@ export default function CircleForm({ title, first, onClose, onCreated }: {
 
 const s = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  cover: { alignSelf: 'center', width: 250, height: 340, borderRadius: 36, overflow: 'hidden', borderWidth: 1, borderColor: Ink.glassEdge, justifyContent: 'flex-end', padding: 22 },
   chip: { minHeight: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: Ink.glass, justifyContent: 'center' },
 });

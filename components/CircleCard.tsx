@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Button, Cover, Face, T } from './ui';
+import { Button, Cluster, Cover, Face, T } from './ui';
 import { Font, Ink } from '../constants/theme';
 import { ActiveMoment, Home, joinFree, rsvpPlan, Upcoming } from '../data/api';
 import { Circle } from '../data/mockData';
@@ -48,19 +48,25 @@ export default function CircleCard({ circle, news, width, height, onChange }: { 
   return (
     <View style={[s.card, { width, height }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${circle.name}, ${circle.memberCount} ${alone ? 'person' : 'people'}`} onPress={() => router.push(`/circle/${circle.id}/detail`)} style={({ pressed }) => [StyleSheet.absoluteFill, pressed && { opacity: 0.9 }]}>
-        <Cover circle={circle} />
+        <Cover circle={circle.coverUri ? circle : { gradientIndex: circle.gradientIndex }} />
+        {!circle.coverUri && <View pointerEvents="none" style={s.crowd}><Cluster faces={circle.faces} size={Math.min(190, height * 0.32)} edge="rgba(255,255,255,0.9)" /></View>}
         <LinearGradient pointerEvents="none" colors={['rgba(10,8,14,0.18)', 'rgba(10,8,14,0)', 'rgba(10,8,14,0.55)', 'rgba(10,8,14,0.93)']} locations={[0, 0.3, 0.62, 1]} style={StyleSheet.absoluteFill} />
       </Pressable>
-      {first && (
+      {(first || !circle.coverUri) && (
         <View style={s.top} pointerEvents="box-none">
-          <View style={{ flexDirection: 'row', gap: 8 }} pointerEvents="box-none">
+          {first && <View style={{ flexDirection: 'row', gap: 8 }} pointerEvents="box-none">
             <Pressable accessibilityRole="button" accessibilityLabel={first.text} onPress={first.open} style={({ pressed }) => [s.pill, first.hot && { backgroundColor: Ink.accent }, pressed && { opacity: 0.8 }]}>
               <Ionicons name={first.icon} size={17} color={Ink.text} />
               <T as="label" numberOfLines={2} style={{ flexShrink: 1, fontSize: 15, lineHeight: 19 }}>{first.text}</T>
             </Pressable>
             {first.button && <Button label={first.button.label} busy={busy} onPress={() => press(first.button!.press)} style={{ minHeight: 40, borderRadius: 20, paddingHorizontal: 15 }} />}
-          </View>
+          </View>}
           {news.length > 1 && <Pressable accessibilityRole="button" onPress={() => router.push(`/circle/${circle.id}/detail`)} style={[s.pill, s.more]}><T as="small">{news.length - 1} more happening</T></Pressable>}
+          {!circle.coverUri && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Add a cover photo" onPress={() => router.push({ pathname: '/modal/cover', params: { id: circle.id } })} style={({ pressed }) => [s.pill, { alignSelf: 'flex-start' }, pressed && { opacity: 0.8 }]}>
+              <Ionicons name="image" size={17} color={Ink.text} /><T as="label" style={{ fontSize: 15, lineHeight: 19 }}>Add a cover photo</T>
+            </Pressable>
+          )}
         </View>
       )}
       <View style={s.bottom} pointerEvents="box-none">
@@ -93,6 +99,7 @@ export default function CircleCard({ circle, news, width, height, onChange }: { 
 
 const s = StyleSheet.create({
   card: { borderRadius: 36, overflow: 'hidden', backgroundColor: '#1D1B21' },
+  crowd: { position: 'absolute', top: '20%', left: 0, right: 0, alignItems: 'center' },
   top: { position: 'absolute', top: 14, left: 14, right: 14, gap: 8 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minHeight: 40, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 5, backgroundColor: 'rgba(20,18,25,0.8)' },
   more: { minHeight: 34, borderRadius: 17, alignSelf: 'flex-start' },

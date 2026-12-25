@@ -57,12 +57,13 @@ function Actions({ item, me, onComment }: { item: PostItem; me?: string; onComme
           {rest.length > 0 && <T style={{ fontSize: 15, lineHeight: 21, letterSpacing: -2 }}>{rest.join('')} </T>}
           {total > 0 && <T as="label" color={Ink.muted} style={{ fontSize: 14 }}>{total}</T>}
         </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={open ? 'Close reactions' : 'Choose a reaction'} onPress={() => setOpen(!open)} style={s.action}>
+          <Ionicons name={open ? 'happy' : 'happy-outline'} size={25} color={open ? Ink.accent : Ink.text} />
+        </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`Comment${replies ? `, ${replies}` : ''}`} onPress={onComment} style={s.action}>
           <Ionicons name="chatbubble-outline" size={23} color={Ink.text} />
           {replies > 0 && <T as="label" color={Ink.muted} style={{ fontSize: 14 }}>{replies}</T>}
         </Pressable>
-        <View style={{ flex: 1 }} />
-        <IconButton icon="add-circle-outline" label="More reactions" size={23} color={Ink.muted} onPress={() => setOpen(!open)} />
       </View>
     </View>
   );

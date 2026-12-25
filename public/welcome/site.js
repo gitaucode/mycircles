@@ -4,24 +4,6 @@
   // the circle of friends turns as you scroll
   var who=d.getElementById('who');
   if(who&&!still)addEventListener('scroll',function(){if(scrollY<innerHeight*1.2)who.style.setProperty('--turn',(scrollY/9).toFixed(1)+'deg')},{passive:true});
-  // "Me too" makes the plan, just like in the app
-  var me=d.getElementById('metoo');
-  if(me)me.addEventListener('click',function(){
-    if(me.dataset.on){d.getElementById('s2').scrollIntoView({behavior:still?'auto':'smooth',block:'center'});return}
-    me.dataset.on='1';me.textContent='See the plan';
-    var f=new Image();f.src='/welcome/img/a2.webp';f.alt='';f.className='new';d.getElementById('in').appendChild(f);
-    d.getElementById('incount').textContent="3 in, it's on";
-  });
-  // every tap of the shutter seals one more
-  var shut=d.getElementById('shut'),box=d.getElementById('sealed'),n=5;
-  if(shut)shut.addEventListener('click',function(){
-    if(n<9){var i=d.createElement('i');i.className='new';i.innerHTML=box.children[0].innerHTML;box.appendChild(i)}
-    n++;d.getElementById('sealcount').textContent=n+' sealed photos';d.getElementById('left').textContent=Math.max(0,24-(n-5))+' of your 24 left';
-    if(n>=29)shut.disabled=true;
-  });
-  // the countdown to nine, from half past seven
-  var c=d.getElementById('count');
-  if(c&&!still){var s=13*3600+29*60+41;setInterval(function(){s--;c.textContent=[s/3600|0,(s%3600)/60|0,s%60].map(function(x){return String(x).padStart(2,'0')}).join(':')},1000)}
   // nine o'clock: it happens to everyone at once
   var nine=d.getElementById('nine');
   if(nine){

@@ -1,6 +1,9 @@
 (function(){
   var d=document,h=d.documentElement;h.classList.add('js');
   var still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  // the circle of friends turns as you scroll
+  var who=d.getElementById('who');
+  if(who&&!still)addEventListener('scroll',function(){if(scrollY<innerHeight*1.2)who.style.setProperty('--turn',(scrollY/9).toFixed(1)+'deg')},{passive:true});
   // "Me too" makes the plan, just like in the app
   var me=d.getElementById('metoo');
   if(me)me.addEventListener('click',function(){

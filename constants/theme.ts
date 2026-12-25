@@ -2,7 +2,7 @@
 // `text` is the front colour, `white` the page behind it, so a solid button is white on night.
 export const Ink = {
   text: '#FFFFFF', muted: '#B9B6C0', line: '#2C2A31', wash: '#26242B', white: '#0F0E12', raised: '#1D1B21',
-  danger: '#FF6B5E', dot: '#FF4B33', glass: 'rgba(255,255,255,0.15)', glassEdge: 'rgba(255,255,255,0.2)', soft: 'rgba(255,255,255,0.78)',
+  danger: '#FF6B5E', accent: '#FF5A3C', dot: '#FF4B33', glass: 'rgba(255,255,255,0.15)', glassEdge: 'rgba(255,255,255,0.2)', soft: 'rgba(255,255,255,0.78)',
 };
 
 export const Font = { regular: 'Geist_400Regular', medium: 'Geist_500Medium', strong: 'Geist_600SemiBold' };

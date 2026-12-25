@@ -45,11 +45,11 @@ function TabBar({ state, navigation }: any) {
     );
   };
   return (
-    <View pointerEvents="box-none" style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+    <View style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 8) }]}>
       <View style={s.bar} accessibilityRole="tablist">
         {TABS.slice(0, 2).map(tab)}
         <Pressable accessibilityRole="button" accessibilityLabel="Add something" onPress={() => setAdding(true)} style={({ pressed }) => [s.add, pressed && { opacity: 0.8 }]}>
-          <Ionicons name="add" size={30} color={Ink.white} />
+          <Ionicons name="add" size={30} color={Ink.text} />
         </Pressable>
         {TABS.slice(2).map(tab)}
       </View>
@@ -71,10 +71,10 @@ export default function TabsLayout() {
 }
 
 const s = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingHorizontal: 14 },
-  bar: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 440, height: 68, borderRadius: 34, paddingHorizontal: 8, backgroundColor: 'rgba(24,22,29,0.95)', borderWidth: 1, borderColor: Ink.glassEdge },
-  tab: { flex: 1, height: 60, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  add: { width: 52, height: 52, borderRadius: 26, backgroundColor: Ink.text, alignItems: 'center', justifyContent: 'center', marginHorizontal: 4 },
+  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingTop: 7, backgroundColor: '#141318', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2C2A33' },
+  bar: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 480, height: 56, paddingHorizontal: 8 },
+  tab: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  add: { width: 50, height: 50, borderRadius: 25, backgroundColor: Ink.accent, alignItems: 'center', justifyContent: 'center', marginHorizontal: 4 },
   me: { borderRadius: 15, borderWidth: 2, borderColor: 'transparent', margin: -2 },
-  dot: { position: 'absolute', top: 9, right: '28%', width: 9, height: 9, borderRadius: 5, backgroundColor: Ink.dot },
+  dot: { position: 'absolute', top: 5, right: '28%', width: 9, height: 9, borderRadius: 5, backgroundColor: Ink.dot },
 });

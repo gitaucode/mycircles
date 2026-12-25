@@ -406,7 +406,7 @@ export type StoryItem = {
 export type Ring = { circleId: string; count: number; unseen: number; latest: string; last: Person };
 export type FeedItem = { id: string; circleId: string; circleName: string; at: string } & (
   | { kind: 'moment'; title: string; photoCount: number; covers: string[] }
-  | { kind: 'photo' | 'link' | 'text'; from: Person; photoUri?: string; url?: string; link?: LinkInfo; text?: string; reactions: Reaction[] });
+  | { kind: 'photo' | 'link' | 'text'; from: Person; photoUri?: string; url?: string; link?: LinkInfo; text?: string; reactions: Reaction[]; replies: number });
 export type OpenPlan = { id: string; circleId: string; circleName: string; title: string; when: string; location: string; going: number };
 export type FeedPage = { items: FeedItem[]; next: string | null };
 export type Home = FeedPage & { stories: Ring[]; free: StoryItem[]; plans: OpenPlan[] };

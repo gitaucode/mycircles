@@ -3,10 +3,10 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Sty
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Backdrop, Button, Cover, Face, glass, T } from '../../components/ui';
+import { Button, Cover, Face, T } from '../../components/ui';
 import FeedCard from '../../components/FeedCard';
 import Pull from '../../components/Pull';
-import { Ink } from '../../constants/theme';
+import { Font, Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { ActiveMoment, FeedItem, getActiveMoments, getFeed, getHome, getInvites, Home, Ring } from '../../data/api';
 import { useCircles } from '../../hooks/useCircles';
@@ -17,7 +17,7 @@ function Stories({ rings }: { rings: Ring[] }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Add to a story" onPress={() => router.push('/modal/new-story')} style={s.story}>
-        <View style={[s.ring, { borderColor: 'transparent' }]}><View style={[s.disc, glass, { alignItems: 'center', justifyContent: 'center' }]}><Ionicons name="add" size={28} color={Ink.text} /></View></View>
+        <View style={[s.ring, { borderColor: 'transparent' }]}><View style={[s.disc, { backgroundColor: SOLID, alignItems: 'center', justifyContent: 'center' }]}><Ionicons name="add" size={28} color={Ink.text} /></View></View>
         <T as="small" numberOfLines={1}>Add</T>
       </Pressable>
       {rings.map((ring) => {
@@ -25,10 +25,10 @@ function Stories({ rings }: { rings: Ring[] }) {
         if (!circle) return null;
         return (
           <Pressable key={ring.circleId} accessibilityRole="button" accessibilityLabel={`${circle.name} story${ring.unseen ? `, ${ring.unseen} new` : ''}, last from ${ring.last.name}`} onPress={() => router.push(`/story/${ring.circleId}`)} style={s.story}>
-            <View style={[s.ring, { borderColor: ring.unseen ? Ink.text : 'rgba(255,255,255,0.25)' }]}><View style={s.disc}><Cover circle={circle} /></View>
+            <View style={[s.ring, { borderColor: ring.unseen ? Ink.accent : '#3A3742' }]}><View style={s.disc}><Cover circle={circle} /></View>
               <View style={s.who}><Face face={ring.last.face} size={30} edge={Ink.white} /></View>
             </View>
-            <T as="small" color={ring.unseen ? Ink.text : Ink.soft} numberOfLines={1} style={{ textAlign: 'center' }}>{circle.name}</T>
+            <T as="small" color={ring.unseen ? Ink.text : Ink.muted} numberOfLines={1} style={{ textAlign: 'center', fontSize: 13 }}>{circle.name}</T>
           </Pressable>
         );
       })}
@@ -36,21 +36,12 @@ function Stories({ rings }: { rings: Ring[] }) {
   );
 }
 
-// The one line about things that want an answer. Everything behind it lives on its own page.
-function Happening({ home, cameras, invites }: { home: Home; cameras: ActiveMoment[]; invites: number }) {
-  const open = cameras.filter((c) => c.phase === 'open');
-  const free = home.free.filter((f) => !f.mine && !f.free!.going);
-  const count = open.length + free.length + home.plans.length + invites;
-  if (!count) return null;
-  const words = open[0] ? `${open[0].title}: camera is open`
-    : free[0] ? `${free[0].from.name.split(' ')[0]} is free${free[0].text ? `: ${free[0].text}` : ''}`
-      : home.plans[0] ? `Are you in for ${home.plans[0].title}?` : 'Someone invited you to a circle';
+// Everything that wants an answer waits behind the bell, on its own page.
+function Bell({ count }: { count: number }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Happening: ${words}${count > 1 ? `, and ${count - 1} more` : ''}`} onPress={() => router.push('/happening')} style={({ pressed }) => [s.now, glass, pressed && { opacity: 0.8 }]}>
-      <View style={s.live} />
-      <T as="label" numberOfLines={1} style={{ flex: 1, fontSize: 15 }}>{words}</T>
-      {count > 1 && <T as="small" color={Ink.soft}>{count - 1} more</T>}
-      <Ionicons name="chevron-forward" size={16} color={Ink.soft} />
+    <Pressable accessibilityRole="button" accessibilityLabel={count ? `Happening, ${count} waiting for you` : 'Happening'} onPress={() => router.push('/happening')} style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>
+      <Ionicons name="notifications-outline" size={21} color={Ink.text} />
+      {count > 0 && <View style={s.count}><T style={{ fontSize: 11, lineHeight: 14, fontFamily: Font.strong }}>{count > 9 ? '9+' : count}</T></View>}
     </Pressable>
   );
 }
@@ -91,26 +82,26 @@ export default function FeedScreen() {
   const again = async () => { refresh(); const fine = await load(); if (fine) { paged.current = false; setMore([]); await load(); } return fine; };
 
   const items = home ? [...home.items, ...more.filter((m) => !home.items.some((i) => i.id === m.id))] : [];
+  const waiting = home ? cameras.filter((c) => c.phase === 'open').length + home.free.filter((f) => !f.mine && !f.free!.going).length + home.plans.length + invites : 0;
   const quiet = home && !items.length;
   return (
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
-      <Backdrop circle={circles[0] ?? { gradientIndex: 0 }} dim={0.44} />
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <Pull onRefresh={again}>
         <FlatList data={items} keyExtractor={(i) => i.id} onEndReached={older} onEndReachedThreshold={1} showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={false} onRefresh={again} tintColor={Ink.text} />}
           contentContainerStyle={s.page}
-          renderItem={({ item }) => <View style={s.item}><FeedCard item={item} me={user?.id} /></View>}
+          renderItem={({ item }) => <FeedCard item={item} me={user?.id} onGone={again} />}
           ListHeaderComponent={
-            <View style={{ gap: 18, paddingBottom: 14 }}>
+            <View style={{ gap: 6, paddingBottom: 16 }}>
               <View style={s.head}>
                 <T as="title" accessibilityRole="header" style={{ flex: 1 }}>Feed</T>
-                <Pressable accessibilityRole="button" accessibilityLabel="Watch videos" onPress={() => router.push('/watch')} style={[s.watch, glass]}>
-                  <Ionicons name="play" size={16} color={Ink.text} /><T as="label" style={{ fontSize: 15 }}>Watch</T>
+                <Pressable accessibilityRole="button" accessibilityLabel="Watch videos" onPress={() => router.push('/watch')} style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>
+                  <Ionicons name="play" size={18} color={Ink.text} style={{ marginLeft: 2 }} />
                 </Pressable>
+                <Bell count={waiting} />
               </View>
               {circles.length > 0 && <Stories rings={home?.stories ?? []} />}
-              {home && <Happening home={home} cameras={cameras} invites={invites} />}
             </View>
           }
           ListEmptyComponent={
@@ -136,16 +127,15 @@ export default function FeedScreen() {
   );
 }
 
+const SOLID = '#211F27';
 const s = StyleSheet.create({
   page: { paddingBottom: 110, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  head: { flexDirection: 'row', alignItems: 'center', minHeight: 62, paddingLeft: 22, paddingRight: 16 },
-  watch: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 44, paddingHorizontal: 17, borderRadius: 22 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 62, paddingLeft: 18, paddingRight: 16 },
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: SOLID, alignItems: 'center', justifyContent: 'center' },
+  count: { position: 'absolute', top: -3, right: -3, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: Ink.accent, borderWidth: 2, borderColor: Ink.white, alignItems: 'center', justifyContent: 'center' },
   story: { width: 78, alignItems: 'center', gap: 5 },
   ring: { width: 78, height: 78, borderRadius: 39, borderWidth: 2.5, padding: 3 },
   who: { position: 'absolute', right: -5, bottom: -4 },
   disc: { flex: 1, borderRadius: 35, overflow: 'hidden' },
-  item: { paddingHorizontal: 14, paddingBottom: 16 },
-  now: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, marginHorizontal: 14, paddingHorizontal: 16, borderRadius: 23 },
-  live: { width: 8, height: 8, borderRadius: 4, backgroundColor: Ink.dot },
   empty: { alignItems: 'center', gap: 8, padding: 30 },
 });

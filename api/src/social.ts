@@ -241,7 +241,11 @@ async function feed(userId: string, before: string, origin: string, env: Env) {
     .sort((a, b) => (a.sort < b.sort ? 1 : -1));
   const page = all.slice(0, PAGE);
   const links = await savedLinks(page.flatMap((x) => (x.post?.type === 'text' ? linkIn(x.post.text) ?? [] : [])), env);
-  const reactions = await reactionsFor(page.flatMap((x) => (x.post ? [x.post.id] : [])), env);
+  const ids = page.flatMap((x) => (x.post ? [x.post.id] : []));
+  const reactions = await reactionsFor(ids, env);
+  const { results: answers } = await env.DB.prepare(
+    `SELECT m.reply_to AS id, COUNT(*) AS n FROM messages m WHERE m.circle_id IN ${MINE} AND m.reply_to IN (SELECT value FROM json_each(?2)) AND m.deleted_at IS NULL AND ${unblocked('m.sender_id')} GROUP BY m.reply_to`
+  ).bind(userId, JSON.stringify(ids)).all<{ id: string; n: number }>();
   const items = (await Promise.all(page.map(async ({ post, moment }) => {
     if (moment) {
       const { results: best } = await env.DB.prepare(
@@ -259,7 +263,7 @@ async function feed(userId: string, before: string, origin: string, env: Env) {
       kind: raw ? 'link' as const : post!.type === 'text' ? 'text' as const : 'photo' as const, id: post!.id, circleId: post!.circle_id, circleName: post!.circle_name, at: isoTime(post!.created_at),
       from: await person(post!, origin, env), photoUri: post!.media_id ? await mediaUrl(post!.media_id, origin, env) : undefined,
       url: raw ?? undefined, link: raw ? links.get(raw) : undefined, text: (raw ? post!.text!.replace(raw, '').replace(/\s{2,}/g, ' ').trim() : post!.text ?? post!.memory_caption) || undefined,
-      reactions: reactions.get(post!.id) ?? [] as Reaction[],
+      reactions: reactions.get(post!.id) ?? [] as Reaction[], replies: answers.find((x) => x.id === post!.id)?.n ?? 0,
     };
   }))).filter((item) => item !== null);
   return { items, next: all.length > PAGE ? page[page.length - 1].sort : null };

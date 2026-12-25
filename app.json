@@ -2,7 +2,7 @@
   "expo": {
     "name": "My Circles",
     "slug": "my-circles",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -91,6 +91,14 @@
       }
     },
     "owner": "gitaucode",
-    "backgroundColor": "#0F0E12"
+    "backgroundColor": "#0F0E12",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/e61af5ef-3299-4ec4-bdf7-0224c19dc63a",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

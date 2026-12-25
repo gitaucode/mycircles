@@ -68,7 +68,10 @@ function Playable({ link, onHold, row, note }: { link: LinkInfo; onHold?: () => 
 export function SongRow({ link, note }: { link: LinkInfo; note: string }) { return <Playable link={link} note={note} row />; }
 
 // The real thing, straight away: videos play on mute while they are on screen, songs wait for a tap.
-function Whole({ link, onHold }: { link: LinkInfo; onHold?: () => void }) {
+function Whole({ link, onHold, flush }: { link: LinkInfo; onHold?: () => void; flush?: boolean }) {
+  // On the feed a video runs edge to edge, a little shorter than full height so the next post peeks in.
+  if (flush && link.shape === 'tall') return <View style={{ width: '100%', aspectRatio: 0.72 }}><Player link={link} auto fill /></View>;
+  if (flush) return <View style={link.shape === 'wide' ? null : { paddingHorizontal: 16 }}><Player link={link} auto /></View>;
   return (
     <View>
       <Player link={link} auto />
@@ -94,8 +97,8 @@ export default function LinkCard({ url, onHold, known, wide }: { url: string; on
     return () => { here = false; };
   }, [url, known?.url]);
   return (
-    <View style={wide ? null : [s.card, glass]}>
-      {link ? (showsWhole ? <Whole link={link} onHold={onHold} /> : <Playable link={link} onHold={onHold} />) : (
+    <View style={wide ? (link && showsWhole ? null : { paddingHorizontal: 16 }) : [s.card, glass]}>
+      {link ? (showsWhole ? <Whole link={link} onHold={onHold} flush={wide} /> : <Playable link={link} onHold={onHold} />) : (
         <Pressable accessibilityRole="link" onPress={() => openLink(url)} onLongPress={onHold} style={s.row}>
           <View style={s.art}><Ionicons name="link" size={22} color={Ink.text} /></View>
           <View style={{ flex: 1 }}>

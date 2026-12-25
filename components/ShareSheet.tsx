@@ -36,7 +36,7 @@ export default function ShareSheet({ post, onClose }: { post: string; onClose: (
           {circles.length ? (
             <>
               <ScrollView style={{ maxHeight: 230, flexGrow: 0 }} keyboardShouldPersistTaps="handled"><CirclePicks which picked={picked} onChange={setPicked} /></ScrollView>
-              <TextInput accessibilityLabel="Add a message" value={words} onChangeText={setWords} multiline maxLength={500} placeholder="Add a message (optional)" placeholderTextColor={Ink.muted} style={s.words} />
+              <TextInput cursorColor={Ink.accent} selectionColor="#FF5A3C66" accessibilityLabel="Add a message" value={words} onChangeText={setWords} multiline maxLength={500} placeholder="Add a message (optional)" placeholderTextColor={Ink.muted} style={s.words} />
               <Button label={picked.length > 1 ? `Share to ${picked.length} circles` : 'Share'} busy={busy} disabled={!picked.length} onPress={share} />
             </>
           ) : (

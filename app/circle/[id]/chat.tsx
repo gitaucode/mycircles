@@ -319,7 +319,7 @@ export default function ChatScreen() {
             <View style={s.tools}>
               <IconButton icon="image-outline" label="Send a photo" onPress={sendPhoto} disabled={sending} />
               <View style={[s.box, glass]}>
-                <TextInput ref={input} accessibilityLabel="Message" value={text} onChangeText={(next) => { setText(next); if (next) sayTyping(); }} multiline placeholder="Message" placeholderTextColor={Ink.soft}
+                <TextInput cursorColor={Ink.accent} selectionColor="#FF5A3C66" ref={input} accessibilityLabel="Message" value={text} onChangeText={(next) => { setText(next); if (next) sayTyping(); }} multiline placeholder="Message" placeholderTextColor={Ink.soft}
                   style={s.input}
                   onKeyPress={(e: any) => { // On a computer, Enter sends and Shift+Enter adds a line
                     if (Platform.OS === 'web' && e.nativeEvent.key === 'Enter' && !e.nativeEvent.shiftKey) { e.preventDefault(); send(); }

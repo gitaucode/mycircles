@@ -58,7 +58,7 @@ function Video({ item, height, live, sound, onSound, me }: { item: WatchItem; he
           <IconButton icon="open-outline" label="Open it in its own app" size={20} onPress={() => openLink(item.link.url)} />
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <TextInput accessibilityLabel={`Reply in ${item.circleName}`} value={text} onChangeText={setText} onSubmitEditing={send} placeholder={`Reply in ${item.circleName}`} placeholderTextColor={Ink.soft} maxLength={1000} style={[s.input, glass]} />
+          <TextInput cursorColor={Ink.accent} selectionColor="#FF5A3C66" accessibilityLabel={`Reply in ${item.circleName}`} value={text} onChangeText={setText} onSubmitEditing={send} placeholder={`Reply in ${item.circleName}`} placeholderTextColor={Ink.soft} maxLength={1000} style={[s.input, glass]} />
           {text.trim() ? <IconButton icon="arrow-up" label="Send" color={Ink.white} back={Ink.text} disabled={busy} onPress={send} /> : null}
         </View>
       </View>

@@ -39,6 +39,7 @@ export default function RootLayout() {
               <Stack.Screen name="reports" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="happening" options={{ animation: 'slide_from_right' }} />
+              <Stack.Screen name="modal/new-post" options={modal} />
               <Stack.Screen name="modal/new-story" options={modal} />
               <Stack.Screen name="modal/edit-photo" options={{ animation: 'fade', gestureEnabled: false }} />
               <Stack.Screen name="modal/free" options={modal} />

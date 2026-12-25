@@ -83,7 +83,7 @@ export default function CirclesScreen() {
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <View style={s.head}>
           {query === null ? <T as="title" accessibilityRole="header" style={{ flex: 1 }}>Chats</T> : (
-            <TextInput autoFocus accessibilityLabel="Search circles" value={query} onChangeText={setQuery} placeholder="Search" placeholderTextColor={Ink.soft} style={[s.search, glass]} />
+            <TextInput cursorColor={Ink.accent} selectionColor="#FF5A3C66" autoFocus accessibilityLabel="Search circles" value={query} onChangeText={setQuery} placeholder="Search" placeholderTextColor={Ink.soft} style={[s.search, glass]} />
           )}
           {circles.length > 1 && <IconButton icon={query === null ? 'search-outline' : 'close-outline'} label={query === null ? 'Search' : 'Close search'} back={Ink.glass} size={21} onPress={() => setQuery(query === null ? '' : null)} />}
           <IconButton icon="add" size={26} label="Start or join a circle" color={Ink.white} back={Ink.text} onPress={() => setAdding(true)} />

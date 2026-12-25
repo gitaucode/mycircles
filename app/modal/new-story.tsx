@@ -50,7 +50,7 @@ export default function NewStory() {
         <LinearGradient colors={glowOf(tone)} style={StyleSheet.absoluteFill} />
         {photo && <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode={photo.width / photo.height > 0.76 ? 'contain' : 'cover'} />}
         {photo && <LinearGradient pointerEvents="none" colors={['rgba(10,8,14,0)', 'rgba(10,8,14,0.7)']} locations={[0.5, 1]} style={StyleSheet.absoluteFill} />}
-        <TextInput accessibilityLabel={photo ? 'Add a caption' : 'Say something'} value={text} onChangeText={setText} multiline maxLength={photo ? 120 : 240}
+        <TextInput cursorColor={Ink.accent} selectionColor="#FF5A3C66" accessibilityLabel={photo ? 'Add a caption' : 'Say something'} value={text} onChangeText={setText} multiline maxLength={photo ? 120 : 240}
           placeholder={photo ? 'Add a caption' : 'Say something'} placeholderTextColor="rgba(255,255,255,0.6)" style={[s.words, photo && s.caption]} />
         {photo && <EditButton onPress={edit} />}
         <View style={s.tools}>

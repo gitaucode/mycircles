@@ -31,7 +31,7 @@ export default function DiscoverScreen() {
         <IconButton icon="chevron-back" label="Back" onPress={goBack} />
         <View style={s.box}>
           <Ionicons name="search" size={19} color={Ink.muted} />
-          <TextInput accessibilityLabel="Find people and circles" value={query} onChangeText={setQuery} placeholder="Find people and circles" placeholderTextColor={Ink.muted} autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={s.input} />
+          <TextInput cursorColor={Ink.accent} selectionColor="#FF5A3C66" accessibilityLabel="Find people and circles" value={query} onChangeText={setQuery} placeholder="Find people and circles" placeholderTextColor={Ink.muted} autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={s.input} />
           {query ? <IconButton icon="close" label="Clear" size={19} color={Ink.muted} onPress={() => setQuery('')} /> : null}
         </View>
       </View>

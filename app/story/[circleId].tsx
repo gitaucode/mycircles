@@ -140,7 +140,7 @@ export default function CircleStory() {
           </T>
         ) : (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <TextInput accessibilityLabel={`Reply to ${name}`} value={text} onChangeText={setText} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onSubmitEditing={send}
+            <TextInput cursorColor={Ink.accent} selectionColor="#FF5A3C66" accessibilityLabel={`Reply to ${name}`} value={text} onChangeText={setText} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onSubmitEditing={send}
               placeholder={`Reply to ${name} in the chat`} placeholderTextColor={Ink.soft} maxLength={1000} style={[s.input, glass]} />
             {(text.trim() || sending) ? <IconButton icon="arrow-up" label="Send" color={Ink.white} back={Ink.text} disabled={sending} onPress={send} /> : null}
           </View>

@@ -63,7 +63,7 @@ export function Field({ label, hint, error, style, quietLabel, ...input }: TextI
     <View style={{ gap: 6 }}>
       {!quietLabel && <T as="label">{label}</T>}
       <View style={{ justifyContent: 'center' }}>
-        <TextInput accessibilityLabel={label} placeholderTextColor={Ink.soft} {...input} secureTextEntry={secret && !shown}
+        <TextInput cursorColor={Ink.accent} selectionColor="#FF5A3C66" accessibilityLabel={label} placeholderTextColor={Ink.soft} {...input} secureTextEntry={secret && !shown}
           style={[s.input, secret ? { paddingRight: 54 } : null, error ? { borderColor: Ink.danger } : null, style]} />
         {secret && (
           <View style={{ position: 'absolute', right: 6 }}>

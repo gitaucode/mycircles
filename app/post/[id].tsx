@@ -92,7 +92,7 @@ export default function PostScreen() {
             {!(post.public && post.hidden) && (
               <View style={s.foot}>
                 <View style={s.write}>
-                  <TextInput ref={box} accessibilityLabel="Write a comment" value={words} onChangeText={setWords} multiline maxLength={500} placeholder={post.public ? 'Comment for everyone' : `Comment in ${post.circleName}`} placeholderTextColor={Ink.muted} style={s.input}
+                  <TextInput cursorColor={Ink.accent} selectionColor="#FF5A3C66" ref={box} accessibilityLabel="Write a comment" value={words} onChangeText={setWords} multiline maxLength={500} placeholder={post.public ? 'Comment for everyone' : `Comment in ${post.circleName}`} placeholderTextColor={Ink.muted} style={s.input}
                     onKeyPress={(e: any) => { if (Platform.OS === 'web' && e.nativeEvent.key === 'Enter' && !e.nativeEvent.shiftKey) { e.preventDefault(); send(); } }} />
                   <IconButton icon="arrow-up" label="Send comment" size={21} color={Ink.white} back={Ink.text} disabled={!words.trim() || busy} onPress={send} />
                 </View>

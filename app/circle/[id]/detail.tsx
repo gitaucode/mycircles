@@ -12,6 +12,8 @@ import {
   inviteLinkFor, setCircleCover, searchUsers, setListing, setModerator,
 } from '../../../data/api';
 import { useAuth } from '../../../contexts/AuthContext';
+import { editPhoto } from '../../../lib/photoEditor';
+import { sendPhoto } from '../../../lib/startPhoto';
 import { useCircles } from '../../../hooks/useCircles';
 import Pull from '../../../components/Pull';
 import JoinAsks from '../../../components/JoinAsks';
@@ -105,6 +107,17 @@ export default function CircleScreen() {
     }
   }
 
+  // Everyone in one picture, framed with the circle's name, then on to a new post.
+  async function groupPhoto() {
+    if (!(await ImagePicker.requestCameraPermissionsAsync()).granted) return toast.show('Allow camera access in your settings first.', 'error');
+    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 });
+    if (result.canceled) return;
+    const done = await editPhoto([result.assets[0].uri], { circle: circle?.name }, 'frames');
+    if (!done) return;
+    sendPhoto(done as ImagePicker.ImagePickerAsset);
+    router.push({ pathname: '/modal/new-post', params: { circle: id } });
+  }
+
   const owner = Boolean(circle?.isOwner), runs = Boolean(details?.canModerate);
   return (
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
@@ -136,6 +149,7 @@ export default function CircleScreen() {
           ))}
         </View>
         <View style={s.body}>
+          {tab === 'Moments' && <Button label="Take a group photo" icon="camera-outline" onPress={groupPhoto} />}
           {tab !== 'People' ? <Plans id={id} view={tab === 'Moments' ? 'moments' : 'plans'} isOwner={owner} reload={tick} askSong={song} startAdding={Boolean(adding)} /> : (
             <>
               {me && (

@@ -3,10 +3,12 @@ import { Image, Platform, Pressable, StyleSheet, TextInput, View } from 'react-n
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
+import EditButton from '../../components/EditButton';
 import CirclePicks, { startPicks } from '../../components/CirclePicks';
 import { Button, IconButton, Sheet, T } from '../../components/ui';
 import { Font, glowOf, Ink } from '../../constants/theme';
 import { addStory, uploadMedia } from '../../data/api';
+import { editPhoto } from '../../lib/photoEditor';
 import { useCircles } from '../../hooks/useCircles';
 import { useToast } from '../../providers/ToastProvider';
 
@@ -27,6 +29,11 @@ export default function NewStory() {
       : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
     if (!result.canceled) setPhoto(result.assets[0]);
   }
+  async function edit() {
+    if (!photo) return;
+    const done = await editPhoto([photo.uri], { circle: to.length === 1 ? circles.find((c) => c.id === to[0])?.name : undefined });
+    if (done) setPhoto(done as ImagePicker.ImagePickerAsset);
+  }
   async function share() {
     setBusy(true);
     try {
@@ -41,10 +48,11 @@ export default function NewStory() {
     <Sheet title="Add to a story" footer={<Button label="Share for 24 hours" busy={busy} disabled={!to.length || (!photo && !text.trim())} onPress={share} />}>
       <View style={s.canvas}>
         <LinearGradient colors={glowOf(tone)} style={StyleSheet.absoluteFill} />
-        {photo && <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />}
+        {photo && <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode={photo.width / photo.height > 0.76 ? 'contain' : 'cover'} />}
         {photo && <LinearGradient pointerEvents="none" colors={['rgba(10,8,14,0)', 'rgba(10,8,14,0.7)']} locations={[0.5, 1]} style={StyleSheet.absoluteFill} />}
         <TextInput accessibilityLabel={photo ? 'Add a caption' : 'Say something'} value={text} onChangeText={setText} multiline maxLength={photo ? 120 : 240}
           placeholder={photo ? 'Add a caption' : 'Say something'} placeholderTextColor="rgba(255,255,255,0.6)" style={[s.words, photo && s.caption]} />
+        {photo && <EditButton onPress={edit} />}
         <View style={s.tools}>
           {photo ? <IconButton icon="close" label="Remove photo" back="rgba(10,8,14,0.5)" onPress={() => setPhoto(null)} /> : (
             <Pressable accessibilityRole="button" accessibilityLabel="Change colour" onPress={() => setTone((tone + 1) % 8)} style={s.swatch}><LinearGradient colors={glowOf(tone + 1)} style={StyleSheet.absoluteFill} /></Pressable>

@@ -1046,10 +1046,10 @@ async function getMoment(planId: string, userId: string, origin: string, env: En
   ).bind(planId, userId, plan.circle_id).all<PhotoRow>();
   // Before the reveal you get your own photos and a count. Nothing else leaves the server.
   const visible = phase === 'revealed' ? results : results.filter(p => p.user_id === userId);
-  const circle = await env.DB.prepare('SELECT name, invite_token, invite_expires_at FROM circles WHERE id = ?')
-    .bind(plan.circle_id).first<{ name: string; invite_token: string | null; invite_expires_at: string | null }>();
+  const circle = await env.DB.prepare('SELECT name, invite_token, invite_expires_at, (SELECT location FROM plans WHERE id = ?2) AS location FROM circles WHERE id = ?1')
+    .bind(plan.circle_id, plan.id).first<{ name: string; location: string | null; invite_token: string | null; invite_expires_at: string | null }>();
   return json({
-    id: plan.id, circleId: plan.circle_id, circleName: circle?.name, title: plan.title, phase,
+    id: plan.id, circleId: plan.circle_id, circleName: circle?.name, title: plan.title, location: circle?.location || undefined, phase,
     startsAt: plan.starts_at, opensAt: plan.opens_at, revealsAt: plan.reveals_at, needed: plan.needed, going: plan.going,
     photoCount: results.length, peopleCount: new Set(results.map(p => p.user_id)).size, maxEach: MAX_PHOTOS_EACH,
     songs: (await songsFor('p.id = ?1', planId, userId, env)).get(planId) ?? [],

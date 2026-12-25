@@ -33,6 +33,11 @@ export default function CircleStory() {
   const value = useRef(0);
   const { actionsFor, safety } = useSafety(circleId, () => leave());
 
+  // Tall photos fill the screen. Square, wide and framed ones are shown whole, so no words are cut off.
+  const [whole, setWhole] = useState(false);
+  const photoUri = list?.[Math.min(at, (list?.length ?? 1) - 1)]?.photoUri;
+  useEffect(() => { let live = true; setWhole(false); if (photoUri) Image.getSize(photoUri, (w, h) => live && setWhole(w / h > 0.76), () => {}); return () => { live = false; }; }, [photoUri]);
+
   const load = useCallback(async (first?: boolean) => {
     try {
       const items = await getStories(circleId);
@@ -91,7 +96,7 @@ export default function CircleStory() {
       {item.photoUri ? (
         <>
           <Cover circle={{ coverUri: item.photoUri }} blur={30} />
-          <Image source={{ uri: item.photoUri }} accessibilityLabel={`Photo from ${name}`} resizeMode={width > 700 ? 'contain' : 'cover'} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} />
+          <Image source={{ uri: item.photoUri }} accessibilityLabel={`Photo from ${name}`} resizeMode={whole || width > 700 ? 'contain' : 'cover'} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} />
         </>
       ) : <LinearGradient colors={glowOf(item.tone)} style={StyleSheet.absoluteFill} />}
       <LinearGradient pointerEvents="none" colors={['rgba(10,8,14,0.55)', 'rgba(10,8,14,0)', 'rgba(10,8,14,0)', 'rgba(10,8,14,0.7)']} locations={[0, 0.22, 0.6, 1]} style={StyleSheet.absoluteFill} />

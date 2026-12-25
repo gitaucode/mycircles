@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, Image, Platform, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
@@ -9,6 +9,8 @@ import { Backdrop, Button, Cover, Face, glass, goBack, IconButton, T } from '../
 import Soundtrack from '../../components/Soundtrack';
 import { Font, Ink } from '../../constants/theme';
 import { addMomentPhoto, getCircleDetails, getMoment, inviteLinkFor, likeMomentPhoto, Moment, MomentPhoto, removeMomentPhoto } from '../../data/api';
+import { editPhoto } from '../../lib/photoEditor';
+import { sendPhoto } from '../../lib/startPhoto';
 import { canMakeVideo, makeStoryVideo } from '../../lib/storyVideo';
 import { useToast } from '../../providers/ToastProvider';
 
@@ -169,6 +171,17 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
     flip(liked);
     try { await likeMomentPhoto(photo.id, liked); } catch { flip(!liked); }
   }
+  // The finished picture goes to a new post for this circle, where they can still change who sees it.
+  async function makeFrame(first?: MomentPhoto) {
+    setPaused(true);
+    const best = first ? [first] : [...photos].sort((a, b) => b.likes - a.likes).slice(0, 6);
+    const done = await editPhoto(best.map((p) => p.url), { circle: moment.circleName, title: moment.title, place: moment.location, when: moment.startsAt,
+      time: moment.startsAt && new Date(moment.startsAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }, 'frames');
+    setPaused(false);
+    if (!done) return;
+    sendPhoto(done as ImagePicker.ImagePickerAsset);
+    router.push({ pathname: '/modal/new-post', params: { circle: moment.circleId } });
+  }
   async function makeVideo() {
     const invite = await getCircleDetails(moment.circleId).then((c) => (c.inviteToken ? inviteLinkFor(c.inviteToken) : '')).catch(() => '');
     if (!canMakeVideo) {
@@ -223,6 +236,7 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
           ) : (
             <Button label={making === null ? (canMakeVideo ? 'Make a video' : 'Share') : `Making your video, ${Math.round(making * 100)}%`} icon={canMakeVideo ? 'film-outline' : 'share-outline'} disabled={making !== null} onPress={makeVideo} />
           )}
+          <Button label="Make a frame" kind="glass" icon="color-wand-outline" disabled={making !== null} onPress={() => makeFrame()} />
           <Button label="Watch again" kind="glass" icon="refresh" disabled={making !== null} onPress={() => { reload(); setAt(-1); }} />
           {moment.songs.length > 0 && <View style={[s.card, glass]}><Soundtrack planId={moment.id} songs={moment.songs} /></View>}
           <View style={s.wall}>
@@ -267,7 +281,8 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
         </View>
       </View>
       {photo ? (
-        <View pointerEvents="box-none" style={{ flex: 1, justifyContent: 'flex-end', alignItems: 'flex-end', padding: 18, paddingBottom: insets.bottom + 22 }}>
+        <View pointerEvents="box-none" style={{ flex: 1, justifyContent: 'flex-end', alignItems: 'flex-end', padding: 18, paddingBottom: insets.bottom + 22, gap: 10 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Frame this photo" onPress={() => makeFrame(photo)} style={[s.heart, glass]}><Ionicons name="color-wand-outline" size={24} color={Ink.text} /></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={photo.liked ? 'Unlike' : 'Like'} onPress={() => like(photo)} style={[s.heart, glass, photo.liked && { backgroundColor: Ink.text }]}>
             <Ionicons name={photo.liked ? 'heart' : 'heart-outline'} size={26} color={photo.liked ? '#E0322A' : Ink.text} />
             {photo.likes > 0 && <T as="label" color={photo.liked ? Ink.white : Ink.text}>{photo.likes}</T>}

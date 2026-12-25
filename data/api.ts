@@ -375,7 +375,7 @@ export function deletePlan(id: string): Promise<{ ok: boolean }> {
 
 export type MomentPhoto = { id: string; url: string; mine: boolean; userId: string; name: string; likes: number; liked: boolean; at: string; face: Face };
 export type Moment = {
-  id: string; circleId: string; circleName: string; title: string; phase: Phase; startsAt?: string; opensAt?: string; revealsAt?: string;
+  id: string; circleId: string; circleName: string; title: string; location?: string; phase: Phase; startsAt?: string; opensAt?: string; revealsAt?: string;
   needed: number; going: number; photoCount: number; peopleCount: number; maxEach: number; photos: MomentPhoto[]; songs: Song[];
 };
 export type ActiveMoment = { id: string; title: string; circleName: string; phase: Phase; photoCount: number; revealsAt: string; coverUri?: string };

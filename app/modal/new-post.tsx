@@ -3,13 +3,16 @@ import { Image, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import Toggle from '../../components/Toggle';
+import EditButton from '../../components/EditButton';
 import CirclePicks from '../../components/CirclePicks';
 import { Button, glass, IconButton, Sheet, T } from '../../components/ui';
 import { Font, Ink } from '../../constants/theme';
 import { addPublicPost, getLink, postMessage, uploadMedia } from '../../data/api';
 import { setFeedSide, Side } from '../../lib/feedSide';
+import { editPhoto } from '../../lib/photoEditor';
 import { takePhoto } from '../../lib/startPhoto';
 import { playableLink } from '../../components/LinkCard';
+import { useAuth } from '../../contexts/AuthContext';
 import { useCircles } from '../../hooks/useCircles';
 import { useToast } from '../../providers/ToastProvider';
 
@@ -18,6 +21,7 @@ import { useToast } from '../../providers/ToastProvider';
 export default function NewPost() {
   const { circle, side } = useLocalSearchParams<{ circle?: string; side?: Side }>();
   const { circles } = useCircles();
+  const { user } = useAuth();
   const toast = useToast();
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(takePhoto);
   const [text, setText] = useState('');
@@ -38,6 +42,12 @@ export default function NewPost() {
     const result = from === 'camera' ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 })
       : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
     if (!result.canceled) setPhoto(result.assets[0]);
+  }
+  async function edit() {
+    if (!photo) return;
+    // A circle's name only goes on the picture by itself when the post started inside that circle.
+    const done = await editPhoto([photo.uri], { circle: circles.find((c) => c.id === circle)?.name, who: user ? `${user.name.split(' ')[0]} & friends` : undefined });
+    if (done) setPhoto(done as ImagePicker.ImagePickerAsset);
   }
   async function share() {
     setBusy(true);
@@ -68,8 +78,9 @@ export default function NewPost() {
         <TextInput accessibilityLabel="Write a post" value={text} onChangeText={setText} multiline autoFocus maxLength={500} placeholder="Write something, or paste a TikTok or song link" placeholderTextColor={Ink.soft} style={s.words} />
         {photo && (
           <View>
-            <Image source={{ uri: photo.uri }} style={s.photo} resizeMode="cover" />
+            <Image source={{ uri: photo.uri }} style={[s.photo, photo.width && photo.height ? { aspectRatio: Math.min(1.6, Math.max(0.8, photo.width / photo.height)) } : null]} resizeMode="cover" />
             <View style={{ position: 'absolute', top: 8, right: 8 }}><IconButton icon="close" label="Remove photo" back="rgba(10,8,14,0.55)" onPress={() => setPhoto(null)} /></View>
+            <EditButton onPress={edit} />
           </View>
         )}
       </View>

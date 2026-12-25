@@ -30,6 +30,7 @@ export type Circle = {
   about?: string;
   lastMessage?: string;
   lastMessageTime?: string;
+  talk?: { id: string; name: string; mine: boolean; text: string; face: Face }[]; // the last two things people said, oldest first
   unreadCount?: number;
   gradientIndex: number;
   upcomingEvent?: string;     // short label shown on the card, e.g. "Beach Hangout Sat"

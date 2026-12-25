@@ -379,7 +379,7 @@ export type Moment = {
   id: string; circleId: string; circleName: string; title: string; location?: string; phase: Phase; startsAt?: string; opensAt?: string; revealsAt?: string;
   needed: number; going: number; photoCount: number; peopleCount: number; maxEach: number; photos: MomentPhoto[]; songs: Song[];
 };
-export type ActiveMoment = { id: string; title: string; circleName: string; phase: Phase; photoCount: number; revealsAt: string; coverUri?: string };
+export type ActiveMoment = { id: string; title: string; circleId: string; circleName: string; phase: Phase; photoCount: number; revealsAt: string; coverUri?: string };
 
 export function getMoment(planId: string): Promise<Moment> { return request<Moment>(`/plans/${planId}/moment`); }
 export function getActiveMoments(): Promise<ActiveMoment[]> { return request<ActiveMoment[]>('/moments/active'); }

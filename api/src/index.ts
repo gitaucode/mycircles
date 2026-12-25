@@ -41,6 +41,7 @@ type CircleRow = {
   privacy: 'Invite only' | 'Approval required';
   last_message: string | null;
   last_message_time: string | null;
+  talk?: string | null;
   unread_count: number | null;
   gradient_index: number;
   upcoming_event: string | null;
@@ -136,6 +137,9 @@ async function mapCircle(row: CircleRow, viewerId: string, origin: string, env: 
     privacy:         row.privacy,
     lastMessage:     row.last_message      ?? undefined,
     lastMessageTime: row.last_message_time ?? undefined,
+    talk: await Promise.all((JSON.parse(row.talk || '[]') as (Omit<FaceRow, 'id'> & { id: string; name: string; mine: number; text: string })[]).reverse().map(async ({ id, name, mine, text, photoId, avatarId, ...face }) => ({
+      id, name, mine: Boolean(mine), text, face: { ...face, avatarId: avatarId ?? undefined, photoUri: photoId ? await mediaUrl(photoId, origin, env) : undefined },
+    }))),
     unreadCount:     row.unread_count      ?? 0,
     gradientIndex:   row.gradient_index,
     upcomingEvent:   row.upcoming_event    ?? undefined,
@@ -371,6 +375,15 @@ async function listCircles(userId: string, origin: string, env: Env): Promise<Re
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = my_mem.user_id AND b.blocked_id = m.sender_id)
         ORDER BY m.seq DESC LIMIT 1
       ) AS last_message_time,
+      ( -- the last two things people said, for the card
+        SELECT json_group_array(json(line)) FROM (
+          SELECT json_object('id', m.id, 'name', ${PERSON.name}, 'mine', m.sender_id = my_mem.user_id, 'initials', ${PERSON.initials}, 'gradientIndex', ${PERSON.gradient}, 'avatarId', ${PERSON.avatar}, 'photoId', ${PERSON.photo},
+            'text', CASE m.type WHEN 'memory' THEN 'Photo' WHEN 'voice' THEN 'Voice note' ELSE substr(COALESCE(m.text, ''), 1, 200) END) AS line
+          FROM messages m JOIN users u ON u.id = m.sender_id ${identity('m.sender_id', 'm.circle_id')}
+          WHERE m.circle_id = c.id AND m.deleted_at IS NULL AND m.type IN ('text', 'memory', 'voice')
+            AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = my_mem.user_id AND b.blocked_id = m.sender_id)
+          ORDER BY m.seq DESC LIMIT 2)
+      ) AS talk,
       (
         SELECT COUNT(*) FROM messages m WHERE m.circle_id = c.id AND m.seq > my_mem.last_read_seq
           AND m.sender_id != my_mem.user_id AND m.deleted_at IS NULL
@@ -1127,7 +1140,7 @@ async function activeMoments(userId: string, origin: string, env: Env): Promise<
   const live = results.map(row => ({ row, phase: phaseOf(row) }))
     .filter(({ row, phase }) => phase === 'open' || (phase === 'revealed' && row.photos > 0));
   return json(await Promise.all(live.map(async ({ row, phase }) => ({
-    id: row.id, title: row.title, circleName: row.circle_name, phase, photoCount: row.photos, revealsAt: row.reveals_at,
+    id: row.id, title: row.title, circleId: row.circle_id, circleName: row.circle_name, phase, photoCount: row.photos, revealsAt: row.reveals_at,
     coverUri: phase === 'revealed' && row.first ? await mediaUrl(row.first, origin, env) : undefined,
   }))));
 }

@@ -17,7 +17,7 @@ import { startPost } from '../../../lib/startPhoto';
 import { useCircles } from '../../../hooks/useCircles';
 import Pull from '../../../components/Pull';
 import JoinAsks from '../../../components/JoinAsks';
-import RightNow from '../../../components/RightNow';
+import WhosFree from '../../../components/WhosFree';
 import Plans from '../../../components/Plans';
 import Toggle from '../../../components/Toggle';
 import { useMessagePerson } from '../../../hooks/useDirects';
@@ -164,7 +164,7 @@ export default function CircleScreen() {
         </View>
         <View style={s.body}>
           {tab === 'Moments' && <Button label="Take a group photo" icon="camera-outline" onPress={groupPhoto} />}
-          {tab === 'Plans' && free && <RightNow here home={free} coming={[]} cameras={[]} onChange={() => { setTick((n) => n + 1); return loadFree(); }} />}
+          {tab === 'Plans' && free && <WhosFree free={free.free} onChange={() => { setTick((n) => n + 1); return loadFree(); }} />}
           {tab !== 'People' ? <Plans id={id} view={tab === 'Moments' ? 'moments' : 'plans'} isOwner={owner} reload={tick} askSong={song} startAdding={Boolean(adding)} /> : (
             <>
               {me && (

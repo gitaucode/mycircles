@@ -228,6 +228,10 @@ export async function reactionsFor(ids: string[], env: Env): Promise<Map<string,
   return found;
 }
 
+// The person who started a circle, or someone they made a moderator.
+export const runsCircle = (circle: string, who: string) =>
+  `(EXISTS (SELECT 1 FROM circles rc WHERE rc.id = ${circle} AND rc.created_by_user_id = ${who}) OR EXISTS (SELECT 1 FROM circle_members rm WHERE rm.circle_id = ${circle} AND rm.user_id = ${who} AND rm.role = 'moderator'))`;
+
 export async function notifyCircleMembers(env: Env, circleId: string, senderId: string, title: string, body: string) {
   try {
     const { results } = await env.DB.prepare(

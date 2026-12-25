@@ -6,7 +6,7 @@ import { Ink } from '../constants/theme';
 import { answerAsk, getAsks, JoinAsk } from '../data/api';
 import { useToast } from '../providers/ToastProvider';
 
-// People asking to join circles you run. `circleId` narrows it to one circle.
+// People asking to join circles you run or moderate. `circleId` narrows it to one circle.
 export default function JoinAsks({ circleId, onAnswered }: { circleId?: string; onAnswered?: () => void }) {
   const toast = useToast();
   const [asks, setAsks] = useState<JoinAsk[]>([]);

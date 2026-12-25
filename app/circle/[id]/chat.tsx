@@ -258,7 +258,7 @@ export default function ChatScreen() {
   }
   const menu: Action[] | null = held && [
     { label: 'Reply', icon: 'arrow-undo-outline', onPress: () => { setReplying(held); setTimeout(() => input.current?.focus(), 250); } },
-    ...(mine || circle?.isOwner ? [{ label: 'Delete for everyone', icon: 'trash-outline' as const, danger: true, onPress: () => removeHeld(held) }] : []),
+    ...(mine || circle?.canModerate ? [{ label: 'Delete for everyone', icon: 'trash-outline' as const, danger: true, onPress: () => removeHeld(held) }] : []),
     ...(mine ? [] : actionsFor({ userId: held.senderId, name: held.senderName.split(' ')[0], messageId: held.id })),
   ];
 

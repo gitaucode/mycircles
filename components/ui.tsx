@@ -168,8 +168,8 @@ export function goBack() {
   else router.replace('/(tabs)/home');
 }
 
-export function Confirm({ open, title, text, action, onYes, onNo, busy }: {
-  open: boolean; title: string; text: string; action: string; onYes: () => void; onNo: () => void; busy?: boolean;
+export function Confirm({ open, title, text, action, onYes, onNo, busy, safe }: {
+  open: boolean; title: string; text: string; action: string; onYes: () => void; onNo: () => void; busy?: boolean; safe?: boolean; // nothing is lost, so no red
 }) {
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onNo}>
@@ -180,7 +180,7 @@ export function Confirm({ open, title, text, action, onYes, onNo, busy }: {
           <T color={Ink.muted}>{text}</T>
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
             <Button label="Cancel" kind="quiet" onPress={onNo} style={{ flex: 1 }} />
-            <Button label={action} kind="danger" busy={busy} onPress={onYes} style={{ flex: 1 }} />
+            <Button label={action} kind={safe ? 'solid' : 'danger'} busy={busy} onPress={onYes} style={{ flex: 1 }} />
           </View>
         </View>
       </View>

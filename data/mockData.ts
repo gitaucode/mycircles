@@ -21,6 +21,7 @@ export type Circle = {
   faces?: Face[];
   coverUri?: string;
   isOwner?: boolean;
+  canModerate?: boolean; // the owner, or someone the owner made a moderator
   lastMessageAt?: string;
   vibe: string;
   type: 'Friends' | 'Family' | 'Campus' | 'Creators' | 'Work' | 'Custom';

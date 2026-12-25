@@ -101,7 +101,7 @@ export function deleteCircle(circleId: string): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>(`/circles/${circleId}`, { method: 'DELETE' });
 }
 
-export type Member = AuthUser & { hasCircleProfile?: boolean; isOwner?: boolean };
+export type Member = AuthUser & { hasCircleProfile?: boolean; isOwner?: boolean; isModerator?: boolean };
 
 export type CircleDetails = Circle & {
   members: Member[];
@@ -456,6 +456,7 @@ export const askToJoin = (circleId: string) => post<{ state: FoundCircle['state'
 export const cancelAsk = (circleId: string) => request<{ ok: boolean }>(`/circles/${circleId}/ask`, { method: 'DELETE' });
 export const getAsks = () => request<JoinAsk[]>('/asks');
 export const answerAsk = (ask: JoinAsk, yes: boolean) => post<{ ok: boolean }>(`/asks/${ask.circleId}/${ask.from.username}/${yes ? 'accept' : 'decline'}`, {});
+export const setModerator = (circleId: string, userId: string, moderator: boolean) => request<{ ok: boolean }>(`/circles/${circleId}/members/${userId}`, { method: 'PATCH', body: JSON.stringify({ moderator }) });
 export const setListing = (circleId: string, listed: boolean, about: string) => post<{ ok: boolean }>(`/circles/${circleId}/listing`, { listed, about });
 export const getPerson = (username: string, before = '~') => request<{ person: OpenPerson; mine: boolean; together: string[]; posts: PublicPage }>(`/people/${username}?before=${encodeURIComponent(before)}`);
 export const blockOpenly = (username: string) => post<{ ok: boolean }>(`/people/${username}/block`, {});

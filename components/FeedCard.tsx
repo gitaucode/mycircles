@@ -96,6 +96,7 @@ export default function FeedCard({ item, me, onGone, whole, onComment }: { item:
 
 function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: string; onGone: () => void; whole?: boolean; onComment?: () => void }) {
   const toast = useToast();
+  const { circles } = useCircles();
   const [menu, setMenu] = useState(false);
   const { actionsFor, safety } = useSafety(item.public ? null : item.circleId, onGone);
   const own = item.public ? item.mine : item.from.id === me;
@@ -111,7 +112,8 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
     item.public ? { label: own ? 'See your public page' : `See ${first}'s page`, icon: 'person-outline', onPress: about }
       : { label: `Open ${item.circleName}`, icon: 'chatbubbles-outline', onPress: about },
     ...(own ? [{ label: item.public ? 'Delete' : 'Delete for everyone', icon: 'trash-outline' as const, danger: true, onPress: remove }]
-      : actionsFor({ userId: item.from.id, name: first, messageId: item.id, kind: 'post' })),
+      : [...actionsFor({ userId: item.from.id, name: first, messageId: item.id, kind: 'post' }),
+        ...(!item.public && circles.find((c) => c.id === item.circleId)?.canModerate ? [{ label: 'Delete for everyone', icon: 'trash-outline' as const, danger: true, onPress: remove }] : [])]),
   ];
   const words = item.text ? <T style={s.words}>{item.text}</T> : null;
   return (

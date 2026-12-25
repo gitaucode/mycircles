@@ -7,6 +7,7 @@ import { Action, ActionMenu, Button, Face, goBack, IconButton, T } from '../../c
 import { Font, Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { addPublicComment, ApiError, deleteMessage, deletePublicComment, getPost, PostComment, PostItem, postMessage } from '../../data/api';
+import { useCircles } from '../../hooks/useCircles';
 import { useSafety } from '../../hooks/useSafety';
 import { ago } from '../../lib/ago';
 import { useToast } from '../../providers/ToastProvider';
@@ -15,6 +16,7 @@ import { useToast } from '../../providers/ToastProvider';
 export default function PostScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
+  const { circles } = useCircles();
   const toast = useToast();
   const [post, setPost] = useState<PostItem | null>(null);
   const [comments, setComments] = useState<PostComment[]>([]);
@@ -55,7 +57,7 @@ export default function PostScreen() {
   const first = about?.from.name.split(' ')[0] ?? '';
   const actions: Action[] | null = about && [
     ...(post?.public ? [{ label: about.mine ? 'See your public page' : `See ${first}'s page`, icon: 'person-outline' as const, onPress: () => router.push(`/person/${about.from.id.replace('@', '')}`) }] : []),
-    ...(about.mine || (post?.public && post.mine) ? [{ label: 'Delete comment', icon: 'trash-outline' as const, danger: true, onPress: () => remove(about) }] : []),
+    ...(about.mine || (post?.public ? post.mine : circles.find((c) => c.id === post?.circleId)?.canModerate) ? [{ label: 'Delete comment', icon: 'trash-outline' as const, danger: true, onPress: () => remove(about) }] : []),
     ...(about.mine ? [] : actionsFor({ userId: about.from.id, name: first, messageId: about.id, kind: 'comment' })),
   ];
   const leave = () => (router.canGoBack() ? goBack() : router.replace('/(tabs)/home'));

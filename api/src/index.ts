@@ -5,7 +5,7 @@ import { canEmail, changePassword, forgotPassword, resetPassword } from './passw
 import { CircleRoom } from './room';
 import { LinkInfo, lookUp } from './links';
 import { clearStories, social } from './social';
-import { EMOJI,
+import { EMOJI, runsCircle,
   type MessageRow, type Reaction, getSigningKey, b64url, b64urlDecode, signJwt, verifyJwt, hashPassword, verifyPassword, corsHeaders, jsonHeaders, json, notFound, badRequest, unauthorized, isCircleMember, room, mediaUrl, mediaLinkIsValid, isoTime, mapMessage, PERSON, identity, NOT_BLOCKED, MESSAGE_SELECT, reactionsFor, notifyCircleMembers, postNotice,
 } from './shared';
 import { isSealed, loadPlan, MAX_PHOTOS_EACH, MomentPlan, phaseOf, PLAN_WITH_COUNTS, readTimes } from './moments';
@@ -47,6 +47,7 @@ type CircleRow = {
   about?: string | null;
   member_avatars: string | null;
   created_by_user_id: string;
+  my_role?: string | null;
   cover_media_id: string | null;
 };
 
@@ -113,6 +114,7 @@ async function mapCircle(row: CircleRow, viewerId: string, origin: string, env: 
   return {
     coverUri:        row.cover_media_id ? await mediaUrl(row.cover_media_id, origin, env) : undefined,
     isOwner:         row.created_by_user_id === viewerId,
+    canModerate:     row.created_by_user_id === viewerId || row.my_role === 'moderator',
     faces: await Promise.all(faces.map(async ({ photoId, avatarId, ...face }) => ({
       ...face,
       avatarId: avatarId ?? undefined,
@@ -368,7 +370,7 @@ async function listCircles(userId: string, origin: string, env: Env): Promise<Re
           AND m.sender_id != my_mem.user_id AND m.deleted_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = my_mem.user_id AND b.blocked_id = m.sender_id)
       ) AS unread_count,
-      c.created_by_user_id, c.cover_media_id, c.gradient_index, c.upcoming_event, c.memory_highlight, c.invite_token, c.invite_expires_at
+      my_mem.role AS my_role, c.created_by_user_id, c.cover_media_id, c.gradient_index, c.upcoming_event, c.memory_highlight, c.invite_token, c.invite_expires_at
     FROM circles c
     JOIN circle_members my_mem ON my_mem.circle_id = c.id AND my_mem.user_id = ?
     LEFT JOIN circle_members cm ON cm.circle_id = c.id
@@ -411,20 +413,21 @@ async function getCircle(circleId: string, userId: string, origin: string, env: 
   const members = await env.DB.prepare(
     `SELECT u.id, ${PERSON.name} AS name, u.username, ${PERSON.initials} AS initials,
        ${PERSON.gradient} AS avatar_gradient_index, u.bio, ${PERSON.avatar} AS avatar_id,
-       ${PERSON.photo} AS photo_media_id, ci.user_id IS NOT NULL AS hidden
+       ${PERSON.photo} AS photo_media_id, ci.user_id IS NOT NULL AS hidden, cm.role
      FROM circle_members cm
      JOIN users u ON u.id = cm.user_id
      ${identity('cm.user_id', 'cm.circle_id')}
      WHERE cm.circle_id = ?
      ORDER BY cm.joined_at ASC`
-  ).bind(circleId).all<UserRow & { hidden: number }>();
+  ).bind(circleId).all<UserRow & { hidden: number; role: string }>();
 
   return json({
-    ...(await mapCircle(results[0], userId, origin, env)),
-    members: await Promise.all(members.results.map(async ({ hidden, ...user }) => ({
+    ...(await mapCircle({ ...results[0], my_role: members.results.find(m => m.id === userId)?.role }, userId, origin, env)),
+    members: await Promise.all(members.results.map(async ({ hidden, role, ...user }) => ({
       ...(await mapPerson(hidden ? { ...user, bio: null, username: '' } : user, origin, env)),
       hasCircleProfile: Boolean(hidden),
       isOwner: user.id === results[0].created_by_user_id,
+      isModerator: role === 'moderator' && user.id !== results[0].created_by_user_id,
     }))),
   });
 }
@@ -657,9 +660,13 @@ async function clearCircleProfile(circleId: string, userId: string, origin: stri
 }
 
 async function removeMember(circleId: string, targetId: string, userId: string, env: Env): Promise<Response> {
-  const circle = await env.DB.prepare('SELECT created_by_user_id FROM circles WHERE id = ?')
-    .bind(circleId).first<{ created_by_user_id: string }>();
-  if (!circle || circle.created_by_user_id !== userId || targetId === userId) return notFound();
+  const circle = await env.DB.prepare(
+    `SELECT c.created_by_user_id AS owner, ${runsCircle('c.id', '?2')} AS allowed, (SELECT role FROM circle_members WHERE circle_id = c.id AND user_id = ?3) AS role FROM circles c WHERE c.id = ?1`
+  ).bind(circleId, userId, targetId).first<{ owner: string; allowed: number; role: string | null }>();
+  if (!circle?.allowed || targetId === userId) return notFound();
+  // Moderators look after members, not each other and not the owner.
+  if (circle.owner !== userId && (targetId === circle.owner || circle.role === 'moderator'))
+    return json({ message: 'Only the person who started this circle can do that' }, { status: 403 });
   await env.DB.batch([
     env.DB.prepare('DELETE FROM circle_members WHERE circle_id = ? AND user_id = ?').bind(circleId, targetId),
     env.DB.prepare('DELETE FROM circle_invites WHERE circle_id = ? AND user_id = ?').bind(circleId, targetId),
@@ -669,6 +676,16 @@ async function removeMember(circleId: string, targetId: string, userId: string, 
   ]);
   await room(circleId, env).disconnect(targetId);
   return json({ ok: true });
+}
+
+// Only the owner chooses who helps run the circle.
+async function setModerator(request: Request, circleId: string, targetId: string, userId: string, env: Env): Promise<Response> {
+  const { moderator } = await request.json() as { moderator?: boolean };
+  if (targetId === userId) return notFound();
+  const saved = await env.DB.prepare(
+    'UPDATE circle_members SET role = ? WHERE circle_id = ? AND user_id = ? AND EXISTS (SELECT 1 FROM circles WHERE id = circle_id AND created_by_user_id = ?)'
+  ).bind(moderator === true ? 'moderator' : 'member', circleId, targetId, userId).run();
+  return saved.meta.changes ? json({ ok: true }) : notFound();
 }
 
 // You can only block or report someone you share a circle with, or whose message you can see.
@@ -719,9 +736,9 @@ async function deleteAccount(request: Request, userId: string, env: Env): Promis
   if (!user || !password || !await verifyPassword(password, user.password_hash))
     return json({ message: 'That password is not right' }, { status: 403 });
 
-  // Circles you started pass to whoever has been there longest. Empty ones go.
+  // Circles you started pass to a moderator, or whoever has been there longest. Empty ones go.
   const { results: mine } = await env.DB.prepare(
-    `SELECT c.id, (SELECT user_id FROM circle_members WHERE circle_id = c.id AND user_id != ?1 ORDER BY joined_at LIMIT 1) AS heir
+    `SELECT c.id, (SELECT user_id FROM circle_members WHERE circle_id = c.id AND user_id != ?1 ORDER BY (role = 'moderator') DESC, joined_at LIMIT 1) AS heir
      FROM circles c WHERE c.created_by_user_id = ?1`
   ).bind(userId).all<{ id: string; heir: string | null }>();
   for (const circle of mine) {
@@ -789,11 +806,11 @@ async function markRead(request: Request, circleId: string, userId: string, env:
 
 async function deleteMessage(id: string, userId: string, env: Env): Promise<Response> {
   const message = await env.DB.prepare(
-    `SELECT m.circle_id, m.sender_id, m.media_id, c.created_by_user_id AS owner_id
-     FROM messages m JOIN circles c ON c.id = m.circle_id WHERE m.id = ?`
-  ).bind(id).first<{ circle_id: string; sender_id: string; media_id: string | null; owner_id: string }>();
+    `SELECT m.circle_id, m.sender_id, m.media_id, ${runsCircle('c.id', '?2')} AS allowed
+     FROM messages m JOIN circles c ON c.id = m.circle_id WHERE m.id = ?1`
+  ).bind(id, userId).first<{ circle_id: string; sender_id: string; media_id: string | null; allowed: number }>();
   if (!message || !await isCircleMember(message.circle_id, userId, env)) return notFound();
-  if (message.sender_id !== userId && message.owner_id !== userId)
+  if (message.sender_id !== userId && !message.allowed)
     return json({ message: 'You can only delete your own messages' }, { status: 403 });
 
   await env.DB.prepare(
@@ -1310,6 +1327,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     if (profileMatch && method === 'DELETE') return await clearCircleProfile(profileMatch[1], userId, url.origin, env);
     const removeMatch = path.match(/^\/circles\/([^/]+)\/members\/([^/]+)$/);
     if (removeMatch && method === 'DELETE')  return await removeMember(removeMatch[1], removeMatch[2], userId, env);
+    if (removeMatch && method === 'PATCH')   return await setModerator(request, removeMatch[1], removeMatch[2], userId, env);
     if (method === 'GET' && path === '/invites')          return await listInvites(userId, env);
     const answerMatch = path.match(/^\/invites\/([^/]+)\/(accept|decline)$/);
     if (method === 'POST' && answerMatch)                 return await answerInvite(answerMatch[1], answerMatch[2], userId, env);

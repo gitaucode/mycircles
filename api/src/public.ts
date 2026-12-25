@@ -5,7 +5,7 @@
 import type { Env } from './index';
 import { linkIn, LinkInfo, savedLinks } from './links';
 import { oneCirclePost } from './social';
-import { badRequest, EMOJI, isoTime, json, mediaUrl, notFound, pushTo } from './shared';
+import { badRequest, EMOJI, isoTime, json, mediaUrl, notFound, pushTo, runsCircle } from './shared';
 
 const PAGE = 15, HIDE_AFTER = 3;
 const DAY = 24 * 3600_000;
@@ -184,7 +184,8 @@ async function ask(circleId: string, userId: string, env: Env, ctx: ExecutionCon
   ).bind(circleId, userId, new Date().toISOString(), ago(DAY)).run();
   if (!saved.meta.changes) return tooMany('You have asked to join a lot of circles today. Try again tomorrow.');
   const me = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(userId).first<{ name: string }>();
-  ctx.waitUntil(pushTo(env, [circle.owner], circle.name, `${me?.name} is asking to join`, { path: '/happening' }));
+  const { results: mods } = await env.DB.prepare("SELECT user_id FROM circle_members WHERE circle_id = ? AND role = 'moderator'").bind(circleId).all<{ user_id: string }>();
+  ctx.waitUntil(pushTo(env, [...new Set([circle.owner, ...mods.map((m) => m.user_id)])], circle.name, `${me?.name} is asking to join`, { path: '/happening' }));
   return json({ state: 'asked' });
 }
 async function cancelAsk(circleId: string, userId: string, env: Env): Promise<Response> {
@@ -195,13 +196,13 @@ async function cancelAsk(circleId: string, userId: string, env: Env): Promise<Re
 async function listAsks(userId: string, origin: string, env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
     `SELECT r.circle_id, c.name AS circle, r.created_at, u.bio, ${FACE} FROM circle_requests r JOIN circles c ON c.id = r.circle_id JOIN users u ON u.id = r.user_id
-     WHERE c.created_by_user_id = ?1 AND r.status = 'waiting' AND u.password_hash IS NOT NULL AND NOT EXISTS (SELECT 1 FROM circle_members WHERE circle_id = r.circle_id AND user_id = r.user_id) AND ${apart('r.user_id')} ORDER BY r.created_at LIMIT 100`
+     WHERE ${runsCircle('c.id', '?1')} AND r.status = 'waiting' AND u.password_hash IS NOT NULL AND NOT EXISTS (SELECT 1 FROM circle_members WHERE circle_id = r.circle_id AND user_id = r.user_id) AND ${apart('r.user_id')} ORDER BY r.created_at LIMIT 100`
   ).bind(userId).all<FaceRow & { circle_id: string; circle: string; created_at: string; bio: string | null }>();
   return json(await Promise.all(results.map(async (r) => ({ circleId: r.circle_id, circleName: r.circle, at: r.created_at, from: { ...(await person(r, origin, env)), bio: r.bio ?? undefined } }))));
 }
 async function answerAsk(circleId: string, name: string, yes: boolean, userId: string, env: Env, ctx: ExecutionContext): Promise<Response> {
   const row = await env.DB.prepare(
-    `SELECT r.user_id, c.name FROM circle_requests r JOIN circles c ON c.id = r.circle_id JOIN users u ON u.id = r.user_id WHERE r.circle_id = ? AND u.username = ? AND c.created_by_user_id = ? AND r.status = 'waiting'`
+    `SELECT r.user_id, c.name FROM circle_requests r JOIN circles c ON c.id = r.circle_id JOIN users u ON u.id = r.user_id WHERE r.circle_id = ?1 AND u.username = ?2 AND ${runsCircle('c.id', '?3')} AND r.status = 'waiting'`
   ).bind(circleId, `@${name.replace(/^@/, '')}`, userId).first<{ user_id: string; name: string }>();
   if (!row) return notFound();
   if (yes) {

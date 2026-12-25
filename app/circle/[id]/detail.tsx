@@ -9,7 +9,7 @@ import { Action, ActionMenu, Backdrop, Button, Confirm, Cover, glass, Face, Fiel
 import { Ink } from '../../../constants/theme';
 import {
   addCircleMember, AuthUser, Member, removeMember, CircleDetails, deleteCircle, getCircleDetails,
-  inviteLinkFor, setCircleCover, searchUsers, setListing,
+  inviteLinkFor, setCircleCover, searchUsers, setListing, setModerator,
 } from '../../../data/api';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useCircles } from '../../../hooks/useCircles';
@@ -40,12 +40,22 @@ export default function CircleScreen() {
   const me = members.find((m) => m.id === user?.id);
   const [about, setAbout] = useState<Member | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
+  const [promoting, setPromoting] = useState<Member | null>(null);
   const { actionsFor, safety } = useSafety(id, refresh);
   const menu: Action[] | null = about && [
     ...actionsFor({ userId: about.id, name: about.name.split(' ')[0] }),
-    ...(details?.isOwner ? [{ label: 'Remove from circle', icon: 'person-remove-outline' as const, danger: true, onPress: () => setRemoving(about) }] : []),
+    ...(details?.isOwner ? [{ label: about.isModerator ? 'Stop being a moderator' : 'Make a moderator', icon: about.isModerator ? 'shield-outline' as const : 'shield-checkmark-outline' as const, onPress: () => (about.isModerator ? promote(about, false) : setPromoting(about)) }] : []),
+    ...(details?.isOwner || (details?.canModerate && !about.isOwner && !about.isModerator) ? [{ label: 'Remove from circle', icon: 'person-remove-outline' as const, danger: true, onPress: () => setRemoving(about) }] : []),
   ];
 
+  async function promote(member: Member, moderator: boolean) {
+    setPromoting(null);
+    try {
+      await setModerator(id, member.id, moderator);
+      toast.show(moderator ? `${member.name} is now a moderator` : `${member.name} is a member again`, 'success');
+      load();
+    } catch (e: any) { toast.show(e?.message ?? 'Not saved. Try again.', 'error'); }
+  }
   async function remove() {
     const target = removing;
     setRemoving(null);
@@ -95,7 +105,7 @@ export default function CircleScreen() {
     }
   }
 
-  const owner = Boolean(circle?.isOwner);
+  const owner = Boolean(circle?.isOwner), runs = Boolean(details?.canModerate);
   return (
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
       <Backdrop circle={circle} dim={0.6} />
@@ -138,7 +148,7 @@ export default function CircleScreen() {
                   <Ionicons name="chevron-forward" size={20} color={Ink.soft} />
                 </Pressable>
               )}
-              {owner && <JoinAsks key={tick} circleId={id} onAnswered={() => { load(); refresh(); }} />}
+              {runs && <JoinAsks key={tick} circleId={id} onAnswered={() => { load(); refresh(); }} />}
               <Invite id={id} name={circle?.name ?? ''} token={details?.inviteToken} memberIds={members.map((m) => m.id)} />
               {owner && details && <Listing id={id} listed={Boolean(details.listed)} about={details.about ?? ''} />}
               <View style={[s.card, glass]}>
@@ -146,7 +156,7 @@ export default function CircleScreen() {
                 {failed && <Button label="Could not load. Try again" kind="glass" onPress={load} />}
                 {!details && !failed && <ActivityIndicator color={Ink.text} />}
                 {members.map((m) => (
-                  <Person key={m.id} user={m} note={m.isOwner ? 'Started this circle' : undefined}>
+                  <Person key={m.id} user={m} note={m.isOwner ? 'Started this circle' : m.isModerator ? 'Moderator' : undefined}>
                     {m.id !== user?.id && <IconButton icon="ellipsis-horizontal" label={`Options for ${m.name}`} size={20} onPress={() => setAbout(m)} />}
                   </Person>
                 ))}
@@ -161,6 +171,8 @@ export default function CircleScreen() {
       </Pull>
       <ActionMenu title={about?.name ?? ''} actions={menu} onClose={() => setAbout(null)} />
       {safety}
+      <Confirm open={Boolean(promoting)} title={`Make ${promoting?.name.split(' ')[0]} a moderator?`} action="Yes, make them" safe onYes={() => promote(promoting!, true)} onNo={() => setPromoting(null)}
+        text="They can let people in, remove members and delete anyone’s messages here. You can take it back any time." />
       <Confirm open={Boolean(removing)} title={`Remove ${removing?.name}?`} action="Remove" onYes={remove} onNo={() => setRemoving(null)}
         text="They will stop seeing this circle, and the old invite link will stop working." />
       <Confirm open={leaving} busy={busy} onNo={() => setLeaving(false)} onYes={leave} action={owner ? 'Delete' : 'Leave'}
@@ -186,7 +198,7 @@ function Listing({ id, listed, about }: { id: string; listed: boolean; about: st
   return (
     <View style={[s.card, glass]}>
       <Toggle label="Let people find this circle" disabled={busy} on={on} onChange={(next) => save(next, words)}
-        note={on ? 'Anyone can see its name, photo and how many people are in it, and ask to join. You decide who gets in.' : 'Off: only people you invite know it exists.'} />
+        note={on ? 'Anyone can see its name, photo and how many people are in it, and ask to join. You and your moderators decide who gets in.' : 'Off: only people you invite know it exists.'} />
       {on && <Field label="What is it about?" value={words} onChangeText={setWords} maxLength={140} placeholder="Hikes around Nairobi, every other Saturday" />}
       {on && words.trim() !== saved && <Button label="Save" busy={busy} onPress={() => save(true, words)} />}
     </View>

@@ -4,7 +4,7 @@ import { getAuthToken } from './authStorage';
 import { API_URL, SITE } from '../constants/server';
 
 export class ApiError extends Error {
-  constructor(message: string, public status: number) {
+  constructor(message: string, public status: number, public field?: string) {
     super(message);
     this.name = 'ApiError';
   }
@@ -23,7 +23,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => null);
-    throw new ApiError(errorBody?.message ?? `HTTP ${response.status}`, response.status);
+    throw new ApiError(errorBody?.message ?? `HTTP ${response.status}`, response.status, errorBody?.field);
   }
 
   return response.json();
@@ -51,6 +51,7 @@ export function registerUser(input: {
   username: string;
   email: string;
   password: string;
+  gradientIndex?: number;
 }): Promise<AuthResponse> {
   return request<AuthResponse>('/auth/register', {
     method: 'POST',
@@ -155,6 +156,11 @@ export function addCircleMember(
     body: JSON.stringify({ username }),
   });
 }
+
+// Works before logging in. `circleId` is there only if you are already in the circle.
+export type InvitePreview = { name: string; host: string; people: number; gradientIndex: number; coverUri?: string; circleId?: string };
+export function previewInvite(token: string): Promise<InvitePreview> { return request<InvitePreview>(`/invite/${encodeURIComponent(token)}`); }
+export function usernameIsFree(u: string) { return request<{ available: boolean; ideas: string[] }>(`/auth/username?u=${encodeURIComponent(u)}`); }
 
 export function joinByInvite(
   token: string,

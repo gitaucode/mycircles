@@ -4,78 +4,7 @@ import { API_URL } from '../constants/server';
 import { ApiError, AuthUser, changePassword as sendNewPassword, getMe, loginUser, registerUser, resetPassword as sendReset, syncPushToken, updateMe, uploadMedia } from '../data/api';
 import { getAuthToken, removeAuthToken, setAuthToken } from '../data/authStorage';
 
-import { Platform } from 'react-native';
-
-async function registerForPushNotificationsAsync(): Promise<string | null> {
-  let Notifications: any = null;
-  let Device: any = null;
-  let Constants: any = null;
-  
-  try {
-    Notifications = require('expo-notifications');
-    Device = require('expo-device');
-    Constants = require('expo-constants').default;
-  } catch (e) {
-    console.warn('Push notifications not supported in this environment');
-    return null;
-  }
-
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'default',
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#FF231F7C',
-    });
-  }
-
-  if (!Device.isDevice) {
-    console.warn('Must use physical device for Push Notifications');
-    return null;
-  }
-
-  const { status: existingStatus } = await Notifications.getPermissionsAsync();
-  let finalStatus = existingStatus;
-  if (existingStatus !== 'granted') {
-    const { status } = await Notifications.requestPermissionsAsync();
-    finalStatus = status;
-  }
-  if (finalStatus !== 'granted') {
-    console.warn('Failed to get push token for push notification!');
-    return null;
-  }
-  
-  const projectId =
-    Constants?.expoConfig?.extra?.eas?.projectId ?? Constants?.easConfig?.projectId;
-  
-  if (!projectId) {
-    console.warn('Project ID not found');
-    return null;
-  }
-
-  try {
-    const pushTokenString = (
-      await Notifications.getExpoPushTokenAsync({
-        projectId,
-      })
-    ).data;
-    return pushTokenString;
-  } catch (e: unknown) {
-    console.warn(e);
-    return null;
-  }
-}
-
-// Runs in the background: a notification problem must never block logging in.
-async function enablePush() {
-  if (Platform.OS === 'web') return;
-  try {
-    const pushToken = await registerForPushNotificationsAsync();
-    if (pushToken) await syncPushToken(pushToken);
-  } catch (e) {
-    console.warn('Could not turn on notifications', e);
-  }
-}
+import { turnOnPush } from '../lib/push';
 
 type AuthContextValue = {
   user: AuthUser | null;
@@ -87,6 +16,7 @@ type AuthContextValue = {
     username: string;
     email: string;
     password: string;
+    gradientIndex?: number;
   }) => Promise<void>;
   resetPassword: (input: { email: string; code: string; password: string }) => Promise<void>;
   changePassword: (input: { current: string; password: string }) => Promise<void>;
@@ -111,7 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const serverUser = await getMe();
       setUser(serverUser);
-      void enablePush();
+      void turnOnPush(false);
     } catch (e) {
       // Only a rejected login signs you out. Bad network should not.
       if (e instanceof ApiError && (e.status === 401 || e.status === 404)) await removeAuthToken();
@@ -128,21 +58,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await setAuthToken(response.token);
     setUser(response.user);
 
-    void enablePush();
+    void turnOnPush(true);
   }, []);
 
   const resetPassword = useCallback(async (input: { email: string; code: string; password: string }) => {
     const response = await sendReset(input);
     await setAuthToken(response.token);
     setUser(response.user);
-    void enablePush();
+    void turnOnPush(true);
   }, []);
 
   // Every other phone is signed out, so this one needs the new login straight away.
   const changePassword = useCallback(async (input: { current: string; password: string }) => {
     const { token } = await sendNewPassword(input);
     await setAuthToken(token);
-    void enablePush();
+    void turnOnPush(true);
   }, []);
 
   const register = useCallback(async (input: {
@@ -150,12 +80,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     username: string;
     email: string;
     password: string;
+    gradientIndex?: number;
   }) => {
     const response = await registerUser(input);
     await setAuthToken(response.token);
-    setUser(response.user);
-
-    void enablePush();
+    setUser(response.user); // setting up asks about notifications, once it has said why
   }, []);
 
   const logout = useCallback(async () => {

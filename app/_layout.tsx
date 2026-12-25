@@ -26,6 +26,7 @@ export default function RootLayout() {
             <StatusBar style="light" />
             <NotificationTaps />
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Ink.white } }}>
+              <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
               <Stack.Screen name="circle/[id]/chat" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="circle/[id]/detail" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="moment/[id]" options={{ animation: 'fade' }} />

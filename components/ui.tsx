@@ -1,6 +1,6 @@
-import React, { ReactNode } from 'react';
+import React, { ReactNode, useState } from 'react';
 import {
-  ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
+  ActivityIndicator, Image, KeyboardAvoidingView, Modal, Pressable, ScrollView,
   StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextProps, TextStyle, View, ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -56,12 +56,21 @@ export function IconButton({ icon, label, onPress, color = Ink.text, back = 'tra
   );
 }
 
-export function Field({ label, hint, error, style, ...input }: TextInputProps & { label: string; hint?: string; error?: string }) {
+export function Field({ label, hint, error, style, quietLabel, ...input }: TextInputProps & { label: string; hint?: string; error?: string; quietLabel?: boolean }) {
+  const secret = Boolean(input.secureTextEntry);
+  const [shown, setShown] = useState(false);
   return (
     <View style={{ gap: 6 }}>
-      <T as="label">{label}</T>
-      <TextInput accessibilityLabel={label} placeholderTextColor={Ink.soft} {...input}
-        style={[s.input, error ? { borderColor: Ink.danger } : null, style]} />
+      {!quietLabel && <T as="label">{label}</T>}
+      <View style={{ justifyContent: 'center' }}>
+        <TextInput accessibilityLabel={label} placeholderTextColor={Ink.soft} {...input} secureTextEntry={secret && !shown}
+          style={[s.input, secret ? { paddingRight: 54 } : null, error ? { borderColor: Ink.danger } : null, style]} />
+        {secret && (
+          <View style={{ position: 'absolute', right: 6 }}>
+            <IconButton icon={shown ? 'eye-off-outline' : 'eye-outline'} label={shown ? 'Hide password' : 'Show password'} size={21} color={Ink.soft} onPress={() => setShown(!shown)} />
+          </View>
+        )}
+      </View>
       {error || hint ? <T as="small" color={error ? Ink.danger : undefined}>{error || hint}</T> : null}
     </View>
   );
@@ -130,17 +139,19 @@ export function Backdrop({ circle, dim = 0.34 }: { circle?: Covered | null; dim?
 const SHEET_LIGHT = { faces: [{ initials: '', gradientIndex: 5, avatarId: 'avatar_5' }] };
 
 // Every form and secondary screen shares this frame.
-export function Sheet({ title, children, footer, onClose, close = 'close' }: {
-  title?: string; children: ReactNode; footer?: ReactNode; onClose?: (() => void) | null; close?: 'close' | 'chevron-back';
+// `solid` is the plain night page, for questions. `clear` shows whatever the screen put behind. Otherwise a soft blurred light sits behind.
+export function Sheet({ title, children, footer, onClose, close = 'close', solid, clear, right }: {
+  title?: string; children: ReactNode; footer?: ReactNode; onClose?: (() => void) | null; close?: 'close' | 'chevron-back'; solid?: boolean; clear?: boolean; right?: ReactNode;
 }) {
   return (
-    <View style={s.screen}>
-    <Backdrop circle={SHEET_LIGHT} dim={0.42} />
+    <View style={clear ? { flex: 1 } : s.screen}>
+    {!solid && !clear && <Backdrop circle={SHEET_LIGHT} dim={0.42} />}
     <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View style={s.bar}>
           {onClose !== null && <IconButton icon={close} label={close === 'close' ? 'Close' : 'Back'} onPress={onClose ?? goBack} />}
           <T as="heading" style={{ flex: 1 }}>{title}</T>
+          {right}
         </View>
         <ScrollView contentContainerStyle={s.sheetBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {children}

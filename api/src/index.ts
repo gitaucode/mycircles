@@ -171,7 +171,7 @@ function mapPlan(row: PlanRow) {
 
 async function register(request: Request, env: Env): Promise<Response> {
   const body = await request.json() as {
-    name?: string; username?: string; email?: string; password?: string; bio?: string;
+    name?: string; username?: string; email?: string; password?: string; bio?: string; gradientIndex?: number;
   };
 
   if (!body.name?.trim())     return badRequest('Name is required');
@@ -185,14 +185,16 @@ async function register(request: Request, env: Env): Promise<Response> {
     return badRequest('Username must be 3 to 24 letters, numbers or underscores');
   const email = body.email.trim().toLowerCase();
 
-  const existing = await env.DB.prepare('SELECT id FROM users WHERE username = ? OR email = ?')
-    .bind(`@${username}`, email).first<{ id: string }>();
-  if (existing) return json({ message: 'That username or email is already taken' }, { status: 409 });
+  // `field` tells the app which question to go back to.
+  const existing = await env.DB.prepare('SELECT email = ?2 AS mail FROM users WHERE username = ?1 OR email = ?2 ORDER BY mail DESC')
+    .bind(`@${username}`, email).first<{ mail: number }>();
+  if (existing) return json(existing.mail ? { field: 'email', message: 'That email already has an account' }
+    : { field: 'username', message: 'Someone has that username' }, { status: 409 });
 
   const id = crypto.randomUUID();
   const initials = initialsOf(body.name);
   const passwordHash = await hashPassword(body.password);
-  const gradientIndex = Math.floor(Math.random() * 8);
+  const gradientIndex = Number.isInteger(body.gradientIndex) && body.gradientIndex! >= 0 && body.gradientIndex! < 8 ? body.gradientIndex! : Math.floor(Math.random() * 8);
 
   await env.DB.prepare(
     `INSERT INTO users (id, name, username, email, initials, avatar_gradient_index, bio, password_hash)
@@ -529,11 +531,41 @@ async function answerInvite(circleId: string, answer: string, userId: string, en
   return json({ ok: true, circleId });
 }
 
+// Before there is an account: is this username free, and if not, what is close to it?
+async function usernameIsFree(url: URL, env: Env): Promise<Response> {
+  const wanted = (url.searchParams.get('u') ?? '').trim().toLowerCase().replace(/^@/, '');
+  if (!USERNAME_RULE.test(wanted)) return json({ available: false, ideas: [] });
+  const base = wanted.slice(0, 20);
+  const options = [wanted, `${base}_ke`, `${base}254`, `${base}${10 + Math.floor(Math.random() * 90)}`, `${base}${100 + Math.floor(Math.random() * 900)}`];
+  const { results } = await env.DB.prepare(`SELECT username FROM users WHERE username IN (${options.map(() => '?').join(',')})`)
+    .bind(...options.map(o => `@${o}`)).all<{ username: string }>();
+  const taken = new Set(results.map(r => r.username));
+  const available = !taken.has(`@${wanted}`);
+  return json({ available, ideas: available ? [] : options.slice(1).filter(o => !taken.has(`@${o}`)).slice(0, 3) });
+}
+
+// What someone holding a working invite link sees before joining: the circle, never who is in it or what they say.
+async function previewInvite(token: string, userId: string | null, origin: string, env: Env): Promise<Response> {
+  const circle = await env.DB.prepare(
+    `SELECT c.id, c.name, c.cover_media_id, c.gradient_index, ${PERSON.name} AS host,
+       (SELECT COUNT(*) FROM circle_members WHERE circle_id = c.id) AS people,
+       EXISTS(SELECT 1 FROM circle_members WHERE circle_id = c.id AND user_id = ?) AS member
+     FROM circles c JOIN users u ON u.id = c.created_by_user_id ${identity('c.created_by_user_id', 'c.id')}
+     WHERE c.invite_token = ? AND c.invite_expires_at > datetime('now')`
+  ).bind(userId ?? '', token).first<{ id: string; name: string; cover_media_id: string | null; gradient_index: number; host: string; people: number; member: number }>();
+  if (!circle) return json({ message: 'This invite has run out or was cancelled. Ask for a new link.' }, { status: 404 });
+  return json({
+    name: circle.name, host: circle.host.split(' ')[0], people: circle.people, gradientIndex: circle.gradient_index,
+    coverUri: circle.cover_media_id ? await mediaUrl(circle.cover_media_id, origin, env) : undefined,
+    circleId: circle.member ? circle.id : undefined,
+  });
+}
+
 async function joinByInvite(token: string, userId: string, env: Env): Promise<Response> {
   const circle = await env.DB.prepare(
     "SELECT id FROM circles WHERE invite_token = ? AND invite_expires_at > datetime('now')"
   ).bind(token).first<{ id: string }>();
-  if (!circle) return json({ message: 'That invite link is invalid or has expired.' }, { status: 404 });
+  if (!circle) return json({ message: 'This invite has run out or was cancelled. Ask for a new link.' }, { status: 404 });
 
   await env.DB.prepare(
     'INSERT OR IGNORE INTO circle_members (circle_id, user_id, last_read_seq) SELECT ?, ?, COALESCE(MAX(seq), 0) FROM messages'
@@ -1224,6 +1256,11 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
 
     // ── Public invite join (still needs auth to actually join) ──────────────
     const inviteMatch = path.match(/^\/invite\/([^/]+)$/);
+    if (method === 'GET' && (path === '/auth/username' || inviteMatch)) {
+      if (env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key: `look:${request.headers.get('CF-Connecting-IP') ?? 'local'}` })).success)
+        return json({ message: 'Too many tries. Wait a minute, then try again.' }, { status: 429 });
+      return inviteMatch ? await previewInvite(inviteMatch[1], await authenticate(request, env), url.origin, env) : await usernameIsFree(url, env);
+    }
 
     // ── Auth-required routes ─────────────────────────────────────────────────
     const userId = await authenticate(request, env);

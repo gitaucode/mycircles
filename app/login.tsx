@@ -1,15 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Field, goBack, Sheet, T } from '../components/ui';
+import { RoundPhoto } from '../components/Ring';
 import { Ink } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 import { ApiError, canResetByEmail } from '../data/api';
 
 export default function LoginScreen() {
   const { login } = useAuth();
-  const { redirectTo } = useLocalSearchParams<{ redirectTo?: string }>();
-  const [email, setEmail] = useState('');
+  const { redirectTo, email: given } = useLocalSearchParams<{ redirectTo?: string; email?: string }>();
+  const [email, setEmail] = useState(given ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,7 +26,7 @@ export default function LoginScreen() {
       await login({ email: email.trim().toLowerCase(), password });
       router.replace((redirectTo as any) || '/(tabs)/home');
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 401 ? 'That email and password do not match.'
+      setError(e instanceof ApiError && e.status === 401 ? email.includes('@') ? 'That email and password do not match.' : 'That username and password do not match.'
         : e instanceof ApiError ? e.message : 'Could not reach the server. Check your connection.');
     } finally {
       setBusy(false);
@@ -33,9 +34,12 @@ export default function LoginScreen() {
   }
 
   return (
-    <Sheet close="chevron-back" onClose={() => (router.canGoBack() ? goBack() : router.replace('/'))}
+    <Sheet solid close="chevron-back" onClose={() => (router.canGoBack() ? goBack() : router.replace('/'))}
       footer={<Button label="Log in" onPress={submit} busy={busy} disabled={!ready} />}>
-      <T as="title">Welcome back</T>
+      <View style={{ alignItems: 'center', gap: 20, paddingBottom: 6 }}>
+        <RoundPhoto source={require('../assets/welcome/circle.jpg')} size={132} />
+        <T as="title" style={{ textAlign: 'center' }}>Welcome back</T>
+      </View>
       <Field label="Email or username" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" />
       <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="password" error={error} onSubmitEditing={submit} returnKeyType="go" />
       {canReset && (

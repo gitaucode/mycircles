@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Button, Face } from './ui';
@@ -9,7 +9,7 @@ import { useToast } from '../providers/ToastProvider';
 
 export type Picture = { avatarId?: string; photoUri?: string | null };
 
-export default function PicturePicker({ user, value, onChange }: { user: Pick<AuthUser, 'initials' | 'gradientIndex'> | null; value: Picture; onChange: (next: Picture) => void }) {
+export default function PicturePicker({ user, value, onChange, frame }: { user: Pick<AuthUser, 'initials' | 'gradientIndex'> | null; value: Picture; onChange: (next: Picture) => void; frame?: (face: ReactNode) => ReactNode }) {
   const toast = useToast();
   async function pick(from: 'camera' | 'library') {
     const permission = from === 'camera'
@@ -23,12 +23,13 @@ export default function PicturePicker({ user, value, onChange }: { user: Pick<Au
     const result = from === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
     if (!result.canceled && result.assets[0]) onChange({ photoUri: result.assets[0].uri });
   }
+  const face = <Face face={{ initials: user?.initials, gradientIndex: user?.gradientIndex, ...value }} size={140} />;
   return (
     <View style={{ gap: 26, alignItems: 'center' }}>
-      <Face face={{ initials: user?.initials, gradientIndex: user?.gradientIndex, ...value }} size={140} />
+      {frame ? frame(face) : face}
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button label="Choose photo" icon="image-outline" kind="quiet" onPress={() => pick('library')} />
-        <Button label="Camera" icon="camera-outline" kind="quiet" onPress={() => pick('camera')} />
+        <Button label="Take one" icon="camera-outline" kind="quiet" onPress={() => pick('camera')} />
       </View>
       <View style={s.grid}>
         {Object.keys(USER_AVATARS).map((id, i) => {

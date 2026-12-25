@@ -87,7 +87,7 @@ export default function CircleStory() {
   const name = item.from.name.split(' ')[0];
   const actions: Action[] = item.mine ? [{ label: 'Delete', icon: 'trash-outline', danger: true, onPress: remove }] : actionsFor({ userId: item.from.id, name });
   return (
-    <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={s.page} behavior="padding">
       {item.photoUri ? (
         <>
           <Cover circle={{ coverUri: item.photoUri }} blur={30} />

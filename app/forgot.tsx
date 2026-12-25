@@ -40,7 +40,7 @@ export default function ForgotScreen() {
   }
 
   return (
-    <Sheet close="chevron-back" onClose={() => (sent ? (setSent(false), setError('')) : router.canGoBack() ? goBack() : router.replace('/login'))}
+    <Sheet solid close="chevron-back" onClose={() => (sent ? (setSent(false), setError('')) : router.canGoBack() ? goBack() : router.replace('/login'))}
       footer={<Button label={sent ? 'Save and log in' : 'Send me a code'} onPress={sent ? save : send} busy={busy} disabled={!ready} />}>
       <T as="title">{sent ? 'Check your email' : 'Forgot your password?'}</T>
       {!sent ? (

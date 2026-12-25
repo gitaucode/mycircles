@@ -2,6 +2,7 @@
 
 import { publicRoutes, canShare } from './public';
 import { canEmail, changePassword, forgotPassword, resetPassword } from './password';
+import { refuses } from './photos';
 import { CircleRoom } from './room';
 import { LinkInfo, lookUp } from './links';
 import { clearStories, social } from './social';
@@ -16,6 +17,8 @@ export interface Env {
   DB: D1Database;
   ROOMS: DurableObjectNamespace<CircleRoom>;
   MEDIA: R2Bucket;
+  AI?: { run(model: string, input: object): Promise<any> }; // looks at public photos, see photos.ts
+  IMAGES?: ImagesBinding;
   AUTH_LIMIT?: RateLimit;
   BASE_PATH?: string; // set per request, see fetch()
   JWT_SECRET: string; // wrangler secret: JWT_SECRET
@@ -275,6 +278,8 @@ async function updateMe(request: Request, userId: string, env: Env): Promise<Res
         "SELECT 1 FROM media WHERE id = ? AND owner_user_id = ? AND circle_id IS NULL AND content_type LIKE 'image/%'"
       ).bind(body.photoMediaId, userId).first();
       if (!owned) return badRequest('Upload the photo first');
+      const no = await refuses(body.photoMediaId, userId, env); // anyone can see a profile photo
+      if (no) return json({ message: no }, { status: 422 });
     }
     set('photo_media_id', body.photoMediaId);
   }
@@ -779,8 +784,11 @@ async function setCover(request: Request, circleId: string, userId: string, orig
   ).bind(coverMediaId ?? '', userId, circleId).first();
   if (!photo) return badRequest('Upload the photo to this circle first');
 
-  const old = await env.DB.prepare('SELECT cover_media_id FROM circles WHERE id = ?')
-    .bind(circleId).first<{ cover_media_id: string | null }>();
+  const old = await env.DB.prepare('SELECT cover_media_id, listed FROM circles WHERE id = ?')
+    .bind(circleId).first<{ cover_media_id: string | null; listed: number }>();
+  // Only strangers finding the circle makes its cover public. It may also be a photo in the chat, so it is never deleted here.
+  const no = old?.listed ? await refuses(coverMediaId!, userId, env, true) : null;
+  if (no) return json({ message: no }, { status: 422 });
   await env.DB.prepare('UPDATE circles SET cover_media_id = ? WHERE id = ?').bind(coverMediaId, circleId).run();
   if (old?.cover_media_id && old.cover_media_id !== coverMediaId) {
     // Clear away the old cover, unless it is also a photo someone sent in the chat.

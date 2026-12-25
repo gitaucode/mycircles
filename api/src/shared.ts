@@ -1,6 +1,12 @@
 // Small pieces every part of the server uses: sign-in tokens, replies, media links, and how people and messages are read.
 import type { Env } from './index';
 
+export function b64(bytes: ArrayBuffer): string {
+  const all = new Uint8Array(bytes); let text = '';
+  for (let i = 0; i < all.length; i += 0x8000) text += String.fromCharCode(...all.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
 export type MessageRow = {
   story_by?: string | null; story_text?: string | null; story_name?: string | null;
   id: string;

@@ -10,7 +10,7 @@ import { playableLink } from '../../components/LinkCard';
 import { Button, Confirm, Face, goBack, IconButton, T } from '../../components/ui';
 import { Font, Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
-import { addPublicPost, getLink, postMessage, uploadMedia } from '../../data/api';
+import { addPublicPost, ApiError, getLink, postMessage, uploadMedia } from '../../data/api';
 import { useCircles } from '../../hooks/useCircles';
 import { setFeedSide, Side } from '../../lib/feedSide';
 import { editPhoto } from '../../lib/photoEditor';
@@ -32,6 +32,8 @@ export default function NewPost() {
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [sensitive, setSensitive] = useState(false);
+  const [refused, setRefused] = useState(''); // why the last photo cannot go up
   const [postId] = useState(() => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
   const sent = useRef<string[]>([]); // so trying again after a dropped connection never posts twice
   const everyone = wants === 'everyone';
@@ -51,7 +53,7 @@ export default function NewPost() {
     if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return toast.show('Allow camera access in your settings first.', 'error');
     const result = from === 'camera' ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 })
       : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
-    if (!result.canceled) setPhoto(result.assets[0]);
+    if (!result.canceled) { setPhoto(result.assets[0]); setRefused(''); }
   }
   async function edit() {
     if (!photo) return;
@@ -60,13 +62,16 @@ export default function NewPost() {
     if (done) setPhoto(done as ImagePicker.ImagePickerAsset);
   }
   async function share() {
-    setBusy(true);
+    setBusy(true); setRefused('');
     const words = text.trim(), link = playableLink(words);
     try {
+      let news = 'Posted';
       if (link) await getLink(link).catch(() => null);
       if (everyone) {
         const mediaId = photo ? (await uploadMedia(photo.uri, photo.mimeType || 'image/jpeg')).id : undefined;
-        await addPublicPost({ text: words || undefined, mediaId });
+        const up = await addPublicPost({ text: words || undefined, mediaId, sensitive: Boolean(photo) && sensitive });
+        if (up.held) news = 'We’re checking your photo. It will show once someone has looked.';
+        else if (up.sensitive && !sensitive) news = 'Posted, and blurred because it may upset some people';
       } else for (const id of to.filter((c) => !sent.current.includes(c))) {
         if (photo) {
           const { id: mediaId } = await uploadMedia(photo.uri, photo.mimeType || 'image/jpeg', id);
@@ -77,8 +82,12 @@ export default function NewPost() {
       setFeedSide(wants);
       if (router.canDismiss()) router.dismissAll(); // back out of whatever is open on top of the tabs
       router.navigate({ pathname: '/(tabs)/home', params: { side: wants, at: String(Date.now()) } });
-      toast.show('Posted', 'success');
-    } catch (e: any) { setBusy(false); toast.show(e?.message ?? 'Not posted. Try again.', 'error'); }
+      toast.show(news, 'success');
+    } catch (e: any) {
+      setBusy(false);
+      if (e instanceof ApiError && e.status === 422) { setPhoto(null); setSensitive(false); return setRefused(e.message); }
+      toast.show(e?.message ?? 'Not posted. Try again.', 'error');
+    }
   }
 
   const option = (id: Side, icon: 'globe-outline' | 'lock-closed-outline', name: string, note: string) => (
@@ -102,6 +111,12 @@ export default function NewPost() {
             <TextInput cursorColor={Ink.accent} selectionColor="#FF5A3C66" ref={box} accessibilityLabel="Write a post" value={text} onChangeText={setText} multiline autoFocus maxLength={500} editable={!busy} scrollEnabled={false}
               placeholder={everyone ? "What's on your mind?" : 'Tell your circles something'} placeholderTextColor={Ink.muted} style={s.words} />
           </View>
+          {refused ? (
+            <View accessibilityRole="alert" style={s.refused}>
+              <Ionicons name="alert-circle-outline" size={23} color={Ink.accent} />
+              <T style={{ flex: 1, fontSize: 15, lineHeight: 21 }}>{refused} {text.trim() ? 'Your words are still here. You can post them alone or pick another photo.' : 'You can pick another photo.'}</T>
+            </View>
+          ) : null}
           {photo ? (
             <View>
               <Image source={{ uri: photo.uri }} accessibilityLabel="Your photo" resizeMode="cover" style={[s.photo, { aspectRatio: photo.width && photo.height ? Math.min(1.6, Math.max(0.8, photo.width / photo.height)) : 1 }]} />
@@ -125,6 +140,12 @@ export default function NewPost() {
         <View style={s.tools}>
           <IconButton icon="image-outline" label="Choose a photo" size={26} disabled={busy} onPress={() => choose('library')} />
           <IconButton icon="camera-outline" label="Take a photo" size={27} disabled={busy} onPress={() => choose('camera')} />
+          {photo && everyone && (
+            <Pressable accessibilityRole="switch" accessibilityLabel="Sensitive photo" aria-checked={sensitive} disabled={busy} onPress={() => { setSensitive(!sensitive); if (!sensitive) toast.show('People will tap to see it', 'success'); }} style={[s.mark, sensitive && { backgroundColor: Ink.text }]}>
+              <Ionicons name={sensitive ? 'eye-off' : 'eye-off-outline'} size={19} color={sensitive ? Ink.white : Ink.text} />
+              <T as="label" color={sensitive ? Ink.white : Ink.text} style={{ fontSize: 15 }}>Sensitive</T>
+            </Pressable>
+          )}
           <View style={{ flex: 1 }} />
           {text.length > 400 && <T as="small" color={text.length >= 500 ? Ink.danger : Ink.muted} style={{ paddingRight: 8 }}>{500 - text.length}</T>}
         </View>
@@ -141,6 +162,8 @@ const s = StyleSheet.create({
   body: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 20, gap: 16 },
   words: { flex: 1, minHeight: 44, paddingTop: 9, paddingBottom: 6, paddingHorizontal: 0, textAlignVertical: 'top', fontFamily: Font.regular, fontSize: 20, lineHeight: 27, color: Ink.text, ...(Platform.OS === 'web' ? { outlineStyle: 'none', fieldSizing: 'content' } as any : null) },
   photo: { width: '100%', borderRadius: 22, backgroundColor: Ink.wash },
+  refused: { flexDirection: 'row', gap: 11, padding: 15, borderRadius: 22, backgroundColor: '#1D1B21' },
+  mark: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 42, paddingHorizontal: 14, marginLeft: 4, borderRadius: 21, backgroundColor: '#211F27' },
   drop: { position: 'absolute', top: 8, right: 8 },
   choices: { flexGrow: 0, maxHeight: 320, marginHorizontal: 12, marginBottom: 8, borderRadius: 24, backgroundColor: '#1D1B21' },
   option: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 58, paddingHorizontal: 8 },

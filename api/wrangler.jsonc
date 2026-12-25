@@ -34,6 +34,9 @@
       },
       "d1_databases": [{ "binding": "DB", "database_name": "my-circles-test", "database_id": "32163ac0-7ebd-4e34-8e90-df6936a636a0" }],
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "my-circles-test-media" }],
+      // Looks at public photos before strangers can see them. Without these, every public photo waits for a person.
+      "ai": { "binding": "AI" },
+      "images": { "binding": "IMAGES" },
       "triggers": { "crons": ["*/5 * * * *"] },
       "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "CircleRoom" }] },
       "ratelimits": [{ "name": "AUTH_LIMIT", "namespace_id": "7302", "simple": { "limit": 20, "period": 60 } }]

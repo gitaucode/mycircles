@@ -19,9 +19,9 @@ export default function ReportsScreen() {
   const [failed, setFailed] = useState(false);
   const load = useCallback(() => { getReports().then((r) => { setReports(r); setFailed(false); }).catch(() => setFailed(true)); }, []);
   useFocusEffect(load);
-  async function close(report: OpenReport, remove: boolean) {
+  async function close(report: OpenReport, remove: boolean, blur = false) {
     setRemoving(null);
-    try { await closeReport(report.id, remove); toast.show(remove ? 'Removed' : 'Report closed', 'success'); load(); }
+    try { await closeReport(report.id, remove, blur); toast.show(remove ? 'Removed' : blur ? 'Up, and blurred' : 'Report closed', 'success'); load(); }
     catch (e: any) { toast.show(e?.message ?? 'That did not work. Try again.', 'error'); }
   }
   return (
@@ -39,9 +39,10 @@ export default function ReportsScreen() {
             {r.text ? <T>{r.text}</T> : null}
             {r.photoUri ? <Image source={{ uri: r.photoUri }} accessibilityLabel="The reported photo" resizeMode="cover" style={{ width: '100%', aspectRatio: 1.2, borderRadius: 16 }} /> : null}
             {r.against > 1 || r.hidden ? <T as="small" color={Ink.accent}>{r.against > 1 ? `${r.against} open reports about this person. ` : ''}{r.hidden ? 'Hidden until you decide.' : ''}</T> : null}
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {r.canRemove && <Button label="Remove it" kind="danger" onPress={() => setRemoving(r)} style={{ flex: 1, minHeight: 46 }} />}
-              <Button label={r.canRemove ? 'Leave it up' : 'Close report'} kind="quiet" onPress={() => close(r, false)} style={{ flex: 1, minHeight: 46 }} />
+              <Button label={r.canRemove ? (r.hidden ? 'Let it up' : 'Leave it up') : 'Close report'} kind="quiet" onPress={() => close(r, false)} style={{ flex: 1, minHeight: 46 }} />
+              {r.canBlur && r.canRemove && <Button label="Keep it, but blurred" icon="eye-off-outline" kind="quiet" onPress={() => close(r, false, true)} style={{ width: '100%', minHeight: 46 }} />}
             </View>
           </View>
         ))}

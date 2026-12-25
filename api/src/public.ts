@@ -5,6 +5,7 @@
 import type { Env } from './index';
 import { linkIn, LinkInfo, savedLinks } from './links';
 import { oneCirclePost } from './social';
+import { dropPhoto, flagPerson, HELD, lookAt, refuses, REFUSED, Verdict } from './photos';
 import { badRequest, EMOJI, isoTime, json, mediaUrl, notFound, pushTo, runsCircle } from './shared';
 
 const PAGE = 15, HIDE_AFTER = 3;
@@ -29,7 +30,7 @@ const byUsername = (name: string, viewer: string, env: Env) => env.DB.prepare(
 
 // ─── Posts ────────────────────────────────────────────────────────────────────
 
-type PostRow = FaceRow & { id: string; user_id: string; text: string | null; media_id: string | null; created_at: string; hidden: number; comments: number };
+type PostRow = FaceRow & { id: string; user_id: string; text: string | null; media_id: string | null; created_at: string; hidden: number; sensitive: number; held: number; comments: number };
 const POSTS = `SELECT p.*, ${FACE}, (SELECT COUNT(*) FROM post_comments pc WHERE pc.post_id = p.id AND pc.hidden = 0 AND ${apart('pc.user_id')}) AS comments
   FROM posts p JOIN users u ON u.id = p.user_id WHERE (p.hidden = 0 OR p.user_id = ?1) AND ${apart('p.user_id')}`;
 
@@ -41,7 +42,7 @@ async function mapPosts(rows: PostRow[], userId: string, origin: string, env: En
   return Promise.all(rows.map(async (p) => {
     const raw = linkIn(p.text), link: LinkInfo | undefined = raw ? links.get(raw) : undefined;
     return {
-      kind: raw ? 'link' as const : p.media_id ? 'photo' as const : 'text' as const, public: true as const, id: p.id, at: p.created_at, mine: p.user_id === userId, hidden: Boolean(p.hidden),
+      kind: raw ? 'link' as const : p.media_id ? 'photo' as const : 'text' as const, public: true as const, id: p.id, at: p.created_at, mine: p.user_id === userId, hidden: Boolean(p.hidden), held: p.held ? true : undefined, sensitive: p.sensitive && p.media_id ? true : undefined,
       from: await person(p, origin, env), photoUri: p.media_id ? await mediaUrl(p.media_id, origin, env) : undefined, url: raw ?? undefined, link,
       text: (raw ? p.text!.replace(raw, '').replace(/\s{2,}/g, ' ').trim() : p.text) || undefined,
       tally: tallies.filter((t) => t.post_id === p.id).map((t) => ({ emoji: t.emoji, count: t.n, mine: Boolean(t.mine) })), replies: p.comments,
@@ -60,19 +61,38 @@ const seePost = (id: string, userId: string, env: Env) => env.DB.prepare(`${POST
 // Only a post this person can see, and that is not hidden while reports are checked, can be passed on.
 export const canShare = async (id: string, userId: string, env: Env) => { const post = await seePost(id, userId, env); return Boolean(post && !post.hidden); };
 
-async function addPost(request: Request, userId: string, origin: string, env: Env): Promise<Response> {
-  const body = await request.json() as { text?: string; mediaId?: string };
+async function addPost(request: Request, userId: string, origin: string, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const body = await request.json() as { text?: string; mediaId?: string; sensitive?: boolean };
   const text = typeof body.text === 'string' ? body.text.trim() : '';
   if (!text && !body.mediaId) return badRequest('Write something or add a photo');
   if (text.length > 500) return badRequest('Keep it under 500 characters');
   if (body.mediaId && !await env.DB.prepare("SELECT 1 FROM media WHERE id = ? AND owner_user_id = ? AND circle_id IS NULL AND content_type LIKE 'image/%'").bind(body.mediaId, userId).first())
     return badRequest('Upload the photo first');
+  const today = await env.DB.prepare('SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND created_at > ?').bind(userId, ago(DAY)).first<{ n: number }>();
+  if (today!.n >= 20) return tooMany('That is a lot of public posts for one day. Try again tomorrow.');
+  let check: Verdict = { say: 'fine' };
+  if (body.mediaId) {
+    if (env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key: `photo:${userId}` })).success) return tooMany('Slow down a little. Try again in a minute.');
+    check = await lookAt(body.mediaId, env);
+    if (check.say === 'no') {
+      if (check.why === 'child') await flagPerson(userId, env);
+      await dropPhoto(body.mediaId, env);
+      return json({ message: REFUSED[check.why!] }, { status: 422 });
+    }
+  }
+  const held = check.say === 'unsure' ? 1 : 0, sensitive = body.mediaId && (body.sensitive === true || check.say === 'sensitive') ? 1 : 0;
   const id = crypto.randomUUID(), now = new Date().toISOString();
   // Counting and saving is one step, so posting twice at once cannot slip past the limit.
   const saved = await env.DB.prepare(
-    `INSERT INTO posts (id, user_id, text, media_id, created_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM posts WHERE user_id = ?2 AND created_at > ?6) < 20`
-  ).bind(id, userId, text || null, body.mediaId ?? null, now, ago(DAY)).run();
+    `INSERT INTO posts (id, user_id, text, media_id, created_at, sensitive, held, hidden) SELECT ?1, ?2, ?3, ?4, ?5, ?7, ?8, ?8 WHERE (SELECT COUNT(*) FROM posts WHERE user_id = ?2 AND created_at > ?6) < 20`
+  ).bind(id, userId, text || null, body.mediaId ?? null, now, ago(DAY), sensitive, held).run();
   if (!saved.meta.changes) return tooMany('That is a lot of public posts for one day. Try again tomorrow.');
+  if (held) { // it waits among the reports, and whoever looks after the app is told
+    await env.DB.prepare("INSERT INTO reports (id, reporter_id, reported_id, circle_id, message_id, reason, message_text, kind) VALUES (?, 'photo-check', ?, '', ?, ?, ?, 'post')")
+      .bind(crypto.randomUUID(), userId, id, HELD[check.why!], text || '[photo]').run();
+    const { results: admins } = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1').all<{ id: string }>();
+    ctx.waitUntil(pushTo(env, admins.map((a) => a.id), 'A photo needs a look', HELD[check.why!], { path: '/reports' }));
+  }
   return json((await mapPosts([(await seePost(id, userId, env))!], userId, origin, env))[0], { status: 201 });
 }
 async function removePost(id: string, env: Env): Promise<void> {
@@ -217,6 +237,11 @@ async function answerAsk(circleId: string, name: string, yes: boolean, userId: s
 async function listing(request: Request, circleId: string, userId: string, env: Env): Promise<Response> {
   const body = await request.json() as { listed?: boolean; about?: string };
   const about = typeof body.about === 'string' ? body.about.trim().slice(0, 140) : null;
+  if (body.listed === true) {
+    const now = await env.DB.prepare('SELECT cover_media_id, listed FROM circles WHERE id = ? AND created_by_user_id = ?').bind(circleId, userId).first<{ cover_media_id: string | null; listed: number }>();
+    const no = now && !now.listed && now.cover_media_id ? await refuses(now.cover_media_id, userId, env, true) : null;
+    if (no) return json({ message: `${no} Change the circle’s cover first.` }, { status: 422 });
+  }
   const saved = await env.DB.prepare('UPDATE circles SET listed = ?, about = ? WHERE id = ? AND created_by_user_id = ?').bind(body.listed === true ? 1 : 0, about || null, circleId, userId).run();
   return saved.meta.changes ? json({ ok: true }) : notFound();
 }
@@ -264,19 +289,19 @@ const isAdmin = async (userId: string, env: Env) => Boolean(await env.DB.prepare
 
 async function openReports(origin: string, env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT r.id, r.kind, r.reason, r.message_text, r.message_id, r.created_at, u.name, u.username, p.media_id, COALESCE(p.hidden, k.hidden, 0) AS hidden,
+    `SELECT r.id, r.kind, r.reason, r.message_text, r.message_id, r.created_at, u.name, u.username, p.media_id, COALESCE(p.sensitive, 0) AS sensitive, COALESCE(p.hidden, k.hidden, 0) AS hidden,
        (SELECT COUNT(*) FROM reports x WHERE x.status = 'open' AND x.reported_id = r.reported_id) AS against, (r.kind = 'post' AND p.id IS NOT NULL) OR (r.kind = 'comment' AND k.id IS NOT NULL) AS there
      FROM reports r JOIN users u ON u.id = r.reported_id LEFT JOIN posts p ON r.kind = 'post' AND p.id = r.message_id LEFT JOIN post_comments k ON r.kind = 'comment' AND k.id = r.message_id
      WHERE r.status = 'open' ORDER BY r.created_at LIMIT 100`
-  ).all<{ id: string; kind: string; reason: string; message_text: string | null; message_id: string | null; created_at: string; name: string; username: string; media_id: string | null; hidden: number; against: number; there: number }>();
+  ).all<{ id: string; kind: string; reason: string; message_text: string | null; message_id: string | null; created_at: string; name: string; username: string; media_id: string | null; sensitive: number; hidden: number; against: number; there: number }>();
   return json(await Promise.all(results.map(async (r) => ({
-    id: r.id, kind: r.kind, reason: r.reason, text: r.message_text ?? undefined, at: isoTime(r.created_at), against: r.against, hidden: Boolean(r.hidden), canRemove: Boolean(r.there),
+    id: r.id, kind: r.kind, reason: r.reason, text: r.message_text ?? undefined, at: isoTime(r.created_at), against: r.against, hidden: Boolean(r.hidden), canRemove: Boolean(r.there), canBlur: Boolean(r.kind === 'post' && r.media_id && !r.sensitive),
     // What happens inside a circle is reported under the name used there, so it is not matched to an account here.
     name: r.kind === 'message' ? 'someone in a private circle' : `${r.name} (${r.username})`, photoUri: r.media_id ? await mediaUrl(r.media_id, origin, env) : undefined,
   }))));
 }
-async function closeReport(request: Request, id: string, env: Env): Promise<Response> {
-  const { remove } = await request.json() as { remove?: boolean };
+async function closeReport(request: Request, id: string, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const { remove, blur } = await request.json() as { remove?: boolean; blur?: boolean };
   const report = await env.DB.prepare("SELECT kind, message_id FROM reports WHERE id = ? AND status = 'open'").bind(id).first<{ kind: string; message_id: string | null }>();
   if (!report) return notFound();
   const open = report.message_id && (report.kind === 'post' || report.kind === 'comment');
@@ -284,6 +309,12 @@ async function closeReport(request: Request, id: string, env: Env): Promise<Resp
     if (report.kind === 'post') await removePost(report.message_id!, env);
     else await env.DB.prepare('DELETE FROM post_comments WHERE id = ?').bind(report.message_id).run();
   } else if (open) await env.DB.prepare(`UPDATE ${report.kind === 'post' ? 'posts' : 'post_comments'} SET hidden = 0, checked = 1 WHERE id = ?`).bind(report.message_id).run();
+  if (open && !remove && report.kind === 'post') {
+    if (blur) await env.DB.prepare('UPDATE posts SET sensitive = 1 WHERE id = ?').bind(report.message_id).run();
+    // A held photo starts its life now, not when it was sent in.
+    const up = await env.DB.prepare('UPDATE posts SET held = 0, created_at = ?2 WHERE id = ?1 AND held = 1 RETURNING user_id').bind(report.message_id, new Date().toISOString()).first<{ user_id: string }>();
+    if (up) ctx.waitUntil(pushTo(env, [up.user_id], 'Your photo is up', 'We had a look, and everyone can see it now.', { path: `/post/${report.message_id}` }));
+  }
   // One answer settles every report about the same thing.
   await env.DB.prepare('UPDATE reports SET status = ?1 WHERE id = ?2 OR (?3 IS NOT NULL AND message_id = ?3 AND kind = ?4)').bind(open && remove ? 'removed' : 'kept', id, open ? report.message_id : null, report.kind).run();
   return json({ ok: true });
@@ -297,10 +328,12 @@ export async function publicRoutes(request: Request, path: string, url: URL, use
     if (path === '/asks') return listAsks(userId, origin, env);
     if (path === '/admin/reports') return await isAdmin(userId, env) ? openReports(origin, env) : notFound();
   }
-  if (method === 'POST' && path === '/public') return addPost(request, userId, origin, env);
+  if (method === 'POST' && path === '/public') return addPost(request, userId, origin, env, ctx);
   if (method === 'POST' && path === '/public/report') return reportOpen(request, userId, env);
+  const trial = path.match(/^\/admin\/check\/([^/]+)$/); // TRIAL: only while the photo check is being tuned
+  if (method === 'POST' && trial) return await isAdmin(userId, env) ? json(await lookAt(trial[1], env)) : notFound();
   const report = path.match(/^\/admin\/reports\/([^/]+)$/);
-  if (method === 'POST' && report) return await isAdmin(userId, env) ? closeReport(request, report[1], env) : notFound();
+  if (method === 'POST' && report) return await isAdmin(userId, env) ? closeReport(request, report[1], env, ctx) : notFound();
   const post = path.match(/^\/posts\/([^/]+)(?:\/(comments|reaction))?$/);
   if (post) {
     if (method === 'GET' && !post[2]) return onePost(post[1], userId, origin, env);

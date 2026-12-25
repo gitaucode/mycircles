@@ -6,6 +6,7 @@ import { Action, ActionMenu, Cover, Face, IconButton, T } from './ui';
 import LinkCard from './LinkCard';
 import SharedPost, { SHARED } from './SharedPost';
 import ShareSheet from './ShareSheet';
+import Veiled from './Veiled';
 import { Font, Ink } from '../constants/theme';
 import { deleteMessage, deletePublicPost, FeedItem, PostItem, reactTo, reactToPublic, Tally } from '../data/api';
 import { useCircles } from '../hooks/useCircles';
@@ -18,10 +19,11 @@ const QUICK = [HEART, '😂', '🔥', '😮', '😢', '👍'];
 const openPost = (id: string) => router.push(`/post/${id}`);
 
 // Shown at its own shape, within reason, so nobody's head is cut off.
-function Photo({ uri, label }: { uri: string; label: string }) {
+function Photo({ uri, label, veil }: { uri: string; label: string; veil?: string }) {
   const [ratio, setRatio] = useState(1);
   useEffect(() => { Image.getSize(uri, (w, h) => w && h && setRatio(Math.min(1.6, Math.max(0.8, w / h))), () => {}); }, [uri]);
-  return <Image source={{ uri }} accessibilityLabel={label} resizeMode="cover" style={{ width: '100%', aspectRatio: ratio, backgroundColor: Ink.wash }} />;
+  const photo = <Image source={{ uri }} accessibilityLabel={label} resizeMode="cover" style={{ width: '100%', aspectRatio: ratio, backgroundColor: Ink.wash }} />;
+  return veil ? <Veiled uri={uri} id={veil} ratio={ratio}>{photo}</Veiled> : photo;
 }
 
 const tallyOf = (item: PostItem, me?: string): Tally[] => (item.public ? item.tally : item.reactions.map((r) => ({ emoji: r.emoji, count: r.userIds.length, mine: Boolean(me && r.userIds.includes(me)) })));
@@ -139,14 +141,14 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
           <T as="label" numberOfLines={1} style={{ fontFamily: Font.strong }}>{own ? 'You' : name}</T>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
             <Ionicons name={item.public ? 'globe-outline' : 'lock-closed'} size={item.public ? 13 : 11} color={Ink.muted} />
-            <T as="small" color={Ink.muted} numberOfLines={1} style={{ flex: 1 }}>{item.public ? 'Everyone' : item.circleName}, {ago(item.at)}</T>
+            <T as="small" color={Ink.muted} numberOfLines={1} style={{ flex: 1 }}>{item.public ? 'Everyone' : item.circleName}, {ago(item.at)}{item.public && item.sensitive ? ', Sensitive' : ''}</T>
           </View>
         </Pressable>
         <IconButton icon="ellipsis-vertical" label={`More about ${own ? 'your' : `${first}'s`} post`} size={19} color={Ink.muted} onPress={() => setMenu(true)} />
       </View>
-      {item.public && item.hidden ? <T as="small" color={Ink.accent} style={{ paddingHorizontal: 16 }}>Only you can see this. People reported it, and we are checking.</T> : null}
+      {item.public && item.hidden ? <T as="small" color={Ink.accent} style={{ paddingHorizontal: 16 }}>{item.held ? 'Only you can see this for now. We are checking the photo.' : 'Only you can see this. People reported it, and we are checking.'}</T> : null}
       {words && !whole ? <Pressable accessibilityRole="button" accessibilityLabel={`${item.text}. Open post`} onPress={() => openPost(item.id)}>{words}</Pressable> : words}
-      {item.photoUri ? <Photo uri={item.photoUri} label={`Photo from ${item.from.name}`} /> : null}
+      {item.photoUri ? <Photo uri={item.photoUri} label={`Photo from ${item.from.name}`} veil={item.public && item.sensitive && !own ? item.id : undefined} /> : null}
       {shared ? <SharedPost id={shared} wide /> : null}
       {item.url ? <LinkCard url={item.url} known={item.link} wide /> : null}
       <Actions item={item} me={me} onComment={comment} onShare={item.public && !item.hidden ? () => setSharing(true) : undefined} onWatch={!item.public && item.link && (item.link.shape === 'tall' || item.link.shape === 'wide') && !item.link.isSong ? () => router.push({ pathname: '/watch', params: { url: item.link!.url } }) : undefined} />

@@ -1,5 +1,6 @@
 // ─── Environment ─────────────────────────────────────────────────────────────
 
+import { canEmail, changePassword, forgotPassword, resetPassword } from './password';
 import { CircleRoom } from './room';
 import { LinkInfo, lookUp } from './links';
 import { clearStories, social } from './social';
@@ -17,6 +18,9 @@ export interface Env {
   AUTH_LIMIT?: RateLimit;
   BASE_PATH?: string; // set per request, see fetch()
   JWT_SECRET: string; // wrangler secret: JWT_SECRET
+  // Both are needed before the app can email reset codes. Without them it says so and hides the link.
+  EMAIL?: { send(mail: { to: string; from: { email: string; name: string }; subject: string; text: string; html: string }): Promise<unknown> };
+  MAIL_FROM?: string;
 }
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -82,8 +86,9 @@ async function authenticate(request: Request, env: Env): Promise<string | null> 
   // Socket tickets are signed with the same key but must not work as logins.
   if (!payload || payload.use || !payload.sub) return null;
   // Deleted accounts stop working at once, not when their login runs out.
-  const user = await env.DB.prepare('SELECT id FROM users WHERE id = ? AND password_hash IS NOT NULL')
-    .bind(payload.sub).first<{ id: string }>();
+  // So do logins from before the password was last changed.
+  const user = await env.DB.prepare('SELECT id FROM users WHERE id = ? AND password_hash IS NOT NULL AND logins_from <= ?')
+    .bind(payload.sub, Number(payload.iat) || 0).first<{ id: string }>();
   return user?.id ?? null;
 }
 
@@ -214,12 +219,20 @@ async function login(request: Request, env: Env): Promise<Response> {
   if (!user || !user.password_hash) return unauthorized();
   const ok = await verifyPassword(body.password, user.password_hash);
   if (!ok) return unauthorized();
+  return loggedIn(user, request, env);
+}
 
+async function loggedIn(user: UserRow, request: Request, env: Env): Promise<Response> {
   const token = await signJwt({ sub: user.id }, env.JWT_SECRET);
-  return json({
-    token,
-    user: await mapMe(user, new URL(request.url).origin, env),
-  });
+  return json({ token, user: await mapMe(user, new URL(request.url).origin, env) });
+}
+
+// The right code sets the new password and logs you straight in.
+async function reset(request: Request, env: Env): Promise<Response> {
+  const done = await resetPassword(request, env);
+  if (typeof done !== 'string') return done;
+  const user = await env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).bind(done).first<UserRow>();
+  return user ? loggedIn(user, request, env) : unauthorized();
 }
 
 // ─── User handlers ────────────────────────────────────────────────────────────
@@ -1194,18 +1207,20 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
 
   try {
     // ── Public ──────────────────────────────────────────────────────────────
-    if (method === 'GET'  && path === '/health')          return json({ ok: true });
+    if (method === 'GET'  && path === '/health')          return json({ ok: true, email: canEmail(env) });
     if (!secretIsUsable(env)) {
       console.error('JWT_SECRET is missing, too short, or the old public value');
       return json({ message: 'Server is not set up yet' }, { status: 503 });
     }
-    if (method === 'POST' && path.startsWith('/auth/') && env.AUTH_LIMIT) {
+    if (method === 'POST' && (path.startsWith('/auth/') || path === '/users/me/password' || path === '/users/me/delete') && env.AUTH_LIMIT) {
       // Slows down anyone guessing passwords or making accounts in bulk.
       const { success } = await env.AUTH_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'local' });
       if (!success) return json({ message: 'Too many tries. Wait a minute, then try again.' }, { status: 429 });
     }
     if (method === 'POST' && path === '/auth/register')   return await register(request, env);
     if (method === 'POST' && path === '/auth/login')      return await login(request, env);
+    if (method === 'POST' && path === '/auth/forgot')     return await forgotPassword(request, env, ctx);
+    if (method === 'POST' && path === '/auth/reset')      return await reset(request, env);
 
     // ── Public invite join (still needs auth to actually join) ──────────────
     const inviteMatch = path.match(/^\/invite\/([^/]+)$/);
@@ -1230,6 +1245,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     // Invite join
     if (method === 'POST' && inviteMatch)                 return await joinByInvite(inviteMatch[1], userId, env);
 
+    if (method === 'POST' && path === '/users/me/password') return await changePassword(request, userId, env);
     if (method === 'POST' && path === '/users/me/delete') return await deleteAccount(request, userId, env);
     if (method === 'GET'  && path === '/blocks')          return await listBlocks(userId, env);
     if (method === 'POST' && path === '/blocks')          return await blockUser(request, userId, env);

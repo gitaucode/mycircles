@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Confirm, goBack, IconButton, T } from '../components/ui';
 import { Ink } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
+import { openPrivacy } from '../lib/links';
 
 type Row = { label: string; icon: keyof typeof Ionicons.glyphMap; go: () => void; danger?: boolean };
 
@@ -18,7 +19,11 @@ export default function SettingsScreen() {
       { label: 'Edit profile', icon: 'person-outline', go: () => router.push('/modal/edit-profile') },
       { label: 'Change photo', icon: 'camera-outline', go: () => router.push('/modal/edit-avatar') },
       ...(Platform.OS === 'web' ? [] : [{ label: 'Notifications', icon: 'notifications-outline' as const, go: () => { Linking.openSettings().catch(() => {}); } }]),
+      { label: 'Change password', icon: 'key-outline', go: () => router.push('/modal/change-password') },
       { label: 'Blocked people', icon: 'ban-outline', go: () => router.push('/modal/blocked') },
+    ],
+    [
+      { label: 'Privacy policy', icon: 'document-text-outline', go: openPrivacy },
     ],
     [
       { label: 'Log out', icon: 'log-out-outline', go: () => setLeaving(true) },

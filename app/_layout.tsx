@@ -44,6 +44,7 @@ export default function RootLayout() {
               <Stack.Screen name="modal/edit-avatar" options={modal} />
               <Stack.Screen name="modal/circle-profile" options={modal} />
               <Stack.Screen name="modal/blocked" options={modal} />
+              <Stack.Screen name="modal/change-password" options={modal} />
               <Stack.Screen name="modal/delete-account" options={modal} />
             </Stack>
             <UpdateBar />

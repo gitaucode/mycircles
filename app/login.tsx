@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Field, goBack, Sheet, T } from '../components/ui';
 import { Ink } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
-import { ApiError } from '../data/api';
+import { ApiError, canResetByEmail } from '../data/api';
 
 export default function LoginScreen() {
   const { login } = useAuth();
@@ -13,6 +13,8 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [canReset, setCanReset] = useState(false);
+  useEffect(() => { canResetByEmail().then(setCanReset); }, []);
   const ready = Boolean(email.trim()) && password.length >= 6;
 
   async function submit() {
@@ -36,6 +38,11 @@ export default function LoginScreen() {
       <T as="title">Welcome back</T>
       <Field label="Email or username" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" />
       <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="password" error={error} onSubmitEditing={submit} returnKeyType="go" />
+      {canReset && (
+        <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/forgot', params: { ...(email.includes('@') ? { email: email.trim() } : {}), ...(redirectTo ? { redirectTo } : {}) } })} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <T as="label">Forgot your password?</T>
+        </Pressable>
+      )}
       <Pressable accessibilityRole="link" onPress={() => router.replace({ pathname: '/register', params: redirectTo ? { redirectTo } : {} })} style={{ minHeight: 44, justifyContent: 'center' }}>
         <T color={Ink.soft}>New here? <T as="label">Create an account</T></T>
       </Pressable>

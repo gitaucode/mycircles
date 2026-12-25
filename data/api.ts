@@ -72,6 +72,21 @@ export function loginUser(input: {
   });
 }
 
+// Asks for a code by email. The answer never says whether the address has an account.
+export function forgotPassword(email: string) {
+  return request<{ ok: true }>('/auth/forgot', { method: 'POST', body: JSON.stringify({ email }) });
+}
+export function resetPassword(input: { email: string; code: string; password: string }): Promise<AuthResponse> {
+  return request<AuthResponse>('/auth/reset', { method: 'POST', body: JSON.stringify(input) });
+}
+export function changePassword(input: { current: string; password: string }) {
+  return request<{ token: string }>('/users/me/password', { method: 'POST', body: JSON.stringify(input) });
+}
+// The link to reset a password only shows once the server is able to send email.
+export function canResetByEmail(): Promise<boolean> {
+  return request<{ email?: boolean }>('/health').then((h) => Boolean(h.email)).catch(() => false);
+}
+
 export function getMe(): Promise<AuthUser> {
   return request<AuthUser>('/users/me');
 }

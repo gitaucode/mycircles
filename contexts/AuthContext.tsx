@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { ApiError, AuthUser, getMe, loginUser, registerUser, syncPushToken, updateMe, uploadMedia } from '../data/api';
+import { ApiError, AuthUser, changePassword as sendNewPassword, getMe, loginUser, registerUser, resetPassword as sendReset, syncPushToken, updateMe, uploadMedia } from '../data/api';
 import { getAuthToken, removeAuthToken, setAuthToken } from '../data/authStorage';
 
 import { Platform } from 'react-native';
@@ -87,6 +87,8 @@ type AuthContextValue = {
     email: string;
     password: string;
   }) => Promise<void>;
+  resetPassword: (input: { email: string; code: string; password: string }) => Promise<void>;
+  changePassword: (input: { current: string; password: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   updateUser: (input: { avatarId?: string; photoUri?: string | null; name?: string; bio?: string; username?: string }) => Promise<void>;
@@ -125,6 +127,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await setAuthToken(response.token);
     setUser(response.user);
 
+    void enablePush();
+  }, []);
+
+  const resetPassword = useCallback(async (input: { email: string; code: string; password: string }) => {
+    const response = await sendReset(input);
+    await setAuthToken(response.token);
+    setUser(response.user);
+    void enablePush();
+  }, []);
+
+  // Every other phone is signed out, so this one needs the new login straight away.
+  const changePassword = useCallback(async (input: { current: string; password: string }) => {
+    const { token } = await sendNewPassword(input);
+    await setAuthToken(token);
     void enablePush();
   }, []);
 
@@ -171,11 +187,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     isLoading,
     isAuthenticated: Boolean(user),
     login,
-    register,
+    register, resetPassword, changePassword,
     logout,
     refreshUser,
     updateUser,
-  }), [isLoading, login, logout, refreshUser, register, updateUser, user]);
+  }), [isLoading, login, logout, refreshUser, register, resetPassword, changePassword, updateUser, user]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -79,7 +79,7 @@ html:not(.js) .nine{color:var(--ink)}html:not(.js) .nine::before{clip-path:none}
 .bit h3{font-size:clamp(32px,4vw,58px);margin-bottom:18px}.bit p{font-size:20px;color:#d5d2dc;max-width:36ch}
 .disc{position:relative;width:min(100%,600px);aspect-ratio:1;margin:auto;border-radius:50%;overflow:hidden}
 .disc .phone{position:absolute;left:50%;top:9%;width:54%;max-width:none;translate:-50% 0;border-radius:min(9.5vw,52px);padding:min(1.6vw,8px);box-shadow:0 24px 60px -12px rgba(15,8,30,.6)}.disc .phone img{border-radius:min(8vw,44px)}
-.disc.coral .phone{top:-32%}
+.disc.low .phone{top:-32%}
 .violet{background:#7d4bd9}.orange{background:var(--orange)}.disc.sky{background:#6fc8ec}.gold{background:var(--gold)}.coral{background:#e0568a}
 .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(20px,5vw,70px);margin:0 0 clamp(50px,9vh,100px)}
 

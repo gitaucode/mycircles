@@ -1,37 +1,35 @@
 import React, { useState } from 'react';
-import { Image, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Image, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import Toggle from '../../components/Toggle';
 import CirclePicks from '../../components/CirclePicks';
 import { Button, glass, IconButton, Sheet, T } from '../../components/ui';
 import { Font, Ink } from '../../constants/theme';
 import { addPublicPost, getLink, postMessage, uploadMedia } from '../../data/api';
-import { feedSide, setFeedSide } from '../../lib/feedSide';
+import { setFeedSide } from '../../lib/feedSide';
 import { playableLink } from '../../components/LinkCard';
 import { useCircles } from '../../hooks/useCircles';
 import { useToast } from '../../providers/ToastProvider';
 
-type Audience = 'everyone' | 'circles' | 'some';
-
-// Stays, unlike a story. For everyone, or on the feed and in the chat of your circles.
-// The audience is already set when this opens, and the button always says who will see it.
+// Stays, unlike a story. Public unless you turn that off, and shared to your circles only if you ask for it.
+// The button always says who will see it.
 export default function NewPost() {
   const { circle } = useLocalSearchParams<{ circle?: string }>();
   const { circles } = useCircles();
   const toast = useToast();
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [text, setText] = useState('');
-  const [picked, setPicked] = useState<string[]>(circle ? [circle] : []);
-  const [chosen, setChosen] = useState<Audience | null>(circle ? 'some' : null);
+  // Opened from inside a circle, it starts out for that circle alone.
+  const [open, setOpen] = useState(!circle);
+  const [sharing, setSharing] = useState(Boolean(circle));
+  const [picked, setPicked] = useState<string[] | null>(circle ? [circle] : null); // null: all of them
   const [done, setDone] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [postId] = useState(() => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
-  const audience: Audience = !circles.length ? 'everyone' : chosen === 'some' && circles.length === 1 ? 'circles' : chosen ?? (feedSide() === 'everyone' ? 'everyone' : 'circles');
-  const to = audience === 'circles' ? circles.map((c) => c.id) : audience === 'some' ? picked : [];
-  const open = audience === 'everyone';
-  const one = to.length === 1 ? circles.find((c) => c.id === to[0])?.name : undefined;
-  const label = open ? 'Post to everyone' : one ? `Post to ${one}` : to.length ? `Post to ${to.length} circles` : 'Choose a circle';
+  const to = sharing ? picked ?? circles.map((c) => c.id) : [];
+  const where = to.length === 1 ? circles.find((c) => c.id === to[0])?.name ?? '1 circle' : `${to.length} circles`;
+  const label = open ? (to.length ? `Post publicly and to ${where}` : 'Post publicly') : to.length ? `Post to ${where}` : 'Choose who sees it';
 
   async function choose(from: 'camera' | 'library') {
     if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return toast.show('Allow camera access in your settings first.', 'error');
@@ -44,10 +42,12 @@ export default function NewPost() {
     const words = text.trim(), link = playableLink(words), sent = [...done];
     try {
       if (link) await getLink(link).catch(() => null);
-      if (open) {
+      if (open && !sent.includes('public')) {
         const mediaId = photo ? (await uploadMedia(photo.uri, photo.mimeType || 'image/jpeg')).id : undefined;
         await addPublicPost({ text: words || undefined, mediaId });
-      } else for (const id of to.filter((c) => !sent.includes(c))) { // trying again never posts twice
+        sent.push('public');
+      }
+      for (const id of to.filter((c) => !sent.includes(c))) { // trying again never posts twice
         if (photo) {
           const { id: mediaId } = await uploadMedia(photo.uri, photo.mimeType || 'image/jpeg', id);
           await postMessage(id, { type: 'memory', mediaId, memoryCaption: words || undefined, postId });
@@ -75,22 +75,18 @@ export default function NewPost() {
         <Button label="Take a photo" kind="glass" icon="camera-outline" onPress={() => choose('camera')} style={{ flex: 1, paddingHorizontal: 8 }} />
         <Button label="Choose one" kind="glass" icon="image-outline" onPress={() => choose('library')} style={{ flex: 1, paddingHorizontal: 8 }} />
       </View>
-      {circles.length > 0 && (
-        <View style={{ gap: 10 }}>
-          <T as="label">Who can see it?</T>
-          <View accessibilityRole="radiogroup" style={[s.who, glass]}>
-            {([['circles', 'people', circles.length === 1 ? circles[0].name : 'All my circles', 'On their feed and in the chat'], ...(circles.length > 1 ? [['some', 'checkmark-circle', 'Only some circles', 'You pick which']] : []), ['everyone', 'globe', 'Everyone', 'Anyone on My Circles can see it and comment']] as [Audience, 'people' | 'checkmark-circle' | 'globe', string, string][]).map(([id, icon, name, note], i) => (
-              <Pressable key={id} accessibilityRole="radio" accessibilityLabel={name} aria-checked={audience === id} onPress={() => setChosen(id)} style={[s.option, i > 0 && { borderTopWidth: 1, borderTopColor: Ink.glassEdge }]}>
-                <Ionicons name={`${icon}-outline`} size={22} color={Ink.text} />
-                <View style={{ flex: 1 }}><T as="label">{name}</T><T as="small">{note}</T></View>
-                <Ionicons name={audience === id ? 'radio-button-on' : 'radio-button-off'} size={22} color={audience === id ? Ink.accent : Ink.muted} />
-              </Pressable>
-            ))}
-          </View>
+      <View style={[s.who, glass]}>
+        <View style={s.option}>
+          <Toggle label="Public" on={open} onChange={setOpen}
+            note={open ? 'Anyone on My Circles can see it and comment. It shows your name, photo and username.' : 'Off: only the circles you share it to can see it.'} />
         </View>
-      )}
-      {audience === 'some' && <CirclePicks which picked={picked} onChange={setPicked} />}
-      {open && <T as="small" color={Ink.soft}>Public posts show your name, photo and username, not a name you use in a circle.</T>}
+        {circles.length > 0 && (
+          <View style={[s.option, { borderTopWidth: 1, borderTopColor: Ink.glassEdge }]}>
+            <Toggle label="Share to my circles" on={sharing} onChange={setSharing} note="Also puts it on their feed and in the chat." />
+            {sharing && <CirclePicks which picked={to} onChange={setPicked} />}
+          </View>
+        )}
+      </View>
     </Sheet>
   );
 }
@@ -99,6 +95,6 @@ const s = StyleSheet.create({
   box: { borderRadius: 28, padding: 12, gap: 12 },
   words: { minHeight: 110, paddingHorizontal: 8, paddingTop: 6, textAlignVertical: 'top', fontFamily: Font.regular, fontSize: 19, lineHeight: 26, color: Ink.text, ...(Platform.OS === 'web' ? { outlineStyle: 'none', fieldSizing: 'content' } as any : null) },
   who: { borderRadius: 24, overflow: 'hidden' },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 62, paddingHorizontal: 16, paddingVertical: 9 },
+  option: { gap: 14, paddingHorizontal: 16, paddingVertical: 14 },
   photo: { width: '100%', aspectRatio: 1, borderRadius: 20 },
 });

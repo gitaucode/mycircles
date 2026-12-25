@@ -20,7 +20,7 @@ function TabBar({ state, navigation }: any) {
   const [adding, setAdding] = useState(false);
   const unread = circles.reduce((sum, c) => sum + (c.unreadCount ?? 0), 0);
   const actions: Action[] = circles.length === 0 ? [
-    { label: 'Post for everyone', icon: 'create-outline', onPress: () => router.push('/modal/new-post') },
+    { label: 'New post', icon: 'create-outline', onPress: () => router.push('/modal/new-post') },
     { label: 'Start a circle', icon: 'people-outline', onPress: () => router.push('/modal/create-circle') },
     { label: 'Join with an invite', icon: 'link-outline', onPress: () => router.push('/modal/join-circle') },
     { label: 'Find circles', icon: 'search-outline', onPress: () => router.push('/discover') },

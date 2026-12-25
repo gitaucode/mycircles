@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Player, { playsHere } from '../components/Player';
@@ -76,9 +76,10 @@ export default function WatchScreen() {
   const [height] = useState(window.height); // the keyboard must not resize the page under you
   const [items, setItems] = useState<WatchItem[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const { url } = useLocalSearchParams<{ url?: string }>(); // the video they tapped comes first, then the rest
   const [at, setAt] = useState(0);
   const [sound, setSound] = useState(false);
-  const load = useCallback(() => getWatch().then((v) => { setItems(v); setFailed(false); }).catch(() => setFailed(true)), []);
+  const load = useCallback(() => getWatch().then((v) => { const start = Math.max(0, v.findIndex((i) => i.link.url === url)); setItems([...v.slice(start), ...v.slice(0, start)]); setFailed(false); }).catch(() => setFailed(true)), [url]);
   useEffect(() => { load(); }, [load]);
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>

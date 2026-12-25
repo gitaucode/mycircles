@@ -46,7 +46,7 @@ export default function NewPost() {
   async function edit() {
     if (!photo) return;
     // A circle's name only goes on the picture by itself when the post started inside that circle.
-    const done = await editPhoto([photo.uri], { circle: circles.find((c) => c.id === circle)?.name, who: user ? `${user.name.split(' ')[0]} & friends` : undefined });
+    const done = await editPhoto([photo.uri], { circle: circles.find((c) => c.id === circle)?.name, who: user?.name.split(' ')[0] });
     if (done) setPhoto(done as ImagePicker.ImagePickerAsset);
   }
   async function share() {

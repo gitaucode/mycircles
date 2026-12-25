@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Sty
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Cover, Face, T } from '../../components/ui';
+import { Button, Cover, Face, IconButton, T } from '../../components/ui';
 import FeedCard from '../../components/FeedCard';
 import Composer from '../../components/Composer';
 import Pull from '../../components/Pull';
@@ -43,7 +43,7 @@ function Stories({ rings }: { rings: Ring[] }) {
 function Bell({ count }: { count: number }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `Invites, ${count} waiting for you` : 'Invites'} onPress={() => router.push('/happening')} style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>
-      <Ionicons name="notifications-outline" size={21} color={Ink.text} />
+      <Ionicons name="notifications-outline" size={23} color={Ink.text} />
       {count > 0 && <View style={s.count}><T style={{ fontSize: 11, lineHeight: 14, fontFamily: Font.strong }}>{count > 9 ? '9+' : count}</T></View>}
     </Pressable>
   );
@@ -129,21 +129,16 @@ export default function FeedScreen() {
           ListHeaderComponent={
             <View style={{ paddingBottom: open ? 0 : 16 }}>
               <View style={s.head}>
-                <T as="title" accessibilityRole="header" style={{ flex: 1 }}>Feed</T>
-                <Pressable accessibilityRole="button" accessibilityLabel="Find people and circles" onPress={() => router.push('/discover')} style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>
-                  <Ionicons name="search" size={19} color={Ink.text} />
-                </Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel="Watch videos" onPress={() => router.push('/watch')} style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>
-                  <Ionicons name="play" size={18} color={Ink.text} style={{ marginLeft: 2 }} />
-                </Pressable>
+                <View style={s.sides} accessibilityRole="tablist">
+                  {SIDES.map(({ id, label }) => (
+                    <Pressable key={id} accessibilityRole="tab" accessibilityLabel={label} aria-selected={side === id} onPress={() => { setFailed(false); setPicked(id); }} style={s.side}>
+                      <T as="heading" color={side === id ? Ink.text : '#8D8A95'} style={{ fontSize: 20, lineHeight: 25 }}>{label}</T>
+                      <View style={[s.under, side === id && { backgroundColor: Ink.accent }]} />
+                    </Pressable>
+                  ))}
+                </View>
+                <IconButton icon="search" label="Find people and circles" size={22} onPress={() => router.push('/discover')} />
                 <Bell count={invites + asks} />
-              </View>
-              <View style={s.sides} accessibilityRole="tablist">
-                {SIDES.map(({ id, label }) => (
-                  <Pressable key={id} accessibilityRole="tab" accessibilityLabel={label} aria-selected={side === id} onPress={() => { setFailed(false); setPicked(id); }} style={[s.side, side === id && { borderBottomColor: Ink.accent }]}>
-                    <T as="label" color={side === id ? Ink.text : Ink.muted}>{label}</T>
-                  </Pressable>
-                ))}
               </View>
               {(open || circles.length > 0) && <Composer side={side} />}
               {!open && circles.length > 0 && <View style={{ paddingTop: 2 }}><Stories rings={home?.stories ?? []} /></View>}
@@ -180,11 +175,12 @@ export default function FeedScreen() {
 const SOLID = '#211F27';
 const s = StyleSheet.create({
   page: { paddingBottom: 110, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 62, paddingLeft: 18, paddingRight: 16 },
-  sides: { flexDirection: 'row' },
-  side: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: '#25232B' },
-  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: SOLID, alignItems: 'center', justifyContent: 'center' },
-  count: { position: 'absolute', top: -3, right: -3, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: Ink.accent, borderWidth: 2, borderColor: Ink.white, alignItems: 'center', justifyContent: 'center' },
+  head: { flexDirection: 'row', alignItems: 'center', minHeight: 58, paddingLeft: 16, paddingRight: 8 },
+  sides: { flex: 1, flexDirection: 'row', gap: 20 },
+  side: { minHeight: 48, justifyContent: 'center' },
+  under: { position: 'absolute', left: 0, right: 0, bottom: 4, height: 3, borderRadius: 2 },
+  round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  count: { position: 'absolute', top: 2, right: 0, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: Ink.accent, borderWidth: 2, borderColor: Ink.white, alignItems: 'center', justifyContent: 'center' },
   story: { width: 78, alignItems: 'center', gap: 5 },
   ring: { width: 78, height: 78, borderRadius: 39, borderWidth: 2.5, padding: 3 },
   who: { position: 'absolute', right: -5, bottom: -4 },

@@ -284,7 +284,7 @@ async function open(src) {
 }
 function learn({ circle, title, place, when, time, who } = {}) {
   const d = when ? new Date(when) : new Date(), day = (o) => d.toLocaleDateString('en-GB', o);
-  return { who: circle || who || '', title: title || '', place: place || '', time: time || '', longDate: day({ day: 'numeric', month: 'long', year: 'numeric' }), date: day({ day: 'numeric', month: 'short' }), day: String(d.getDate()), month: day({ month: 'short' }), weekday: day({ weekday: 'long' }), monthYear: day({ month: 'long', year: 'numeric' }), year: String(d.getFullYear()) };
+  return { group: Boolean(circle), who: circle || (who || '').replace(/ & friends$/, ''), title: title || '', place: place || '', time: time || '', longDate: day({ day: 'numeric', month: 'long', year: 'numeric' }), date: day({ day: 'numeric', month: 'short' }), day: String(d.getDate()), month: day({ month: 'short' }), weekday: day({ weekday: 'long' }), monthYear: day({ month: 'long', year: 'numeric' }), year: String(d.getFullYear()) };
 }
 async function start({ photos, know, tab, canSend }) {
   try {

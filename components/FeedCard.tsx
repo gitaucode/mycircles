@@ -25,7 +25,7 @@ function Photo({ uri, label }: { uri: string; label: string }) {
 const tallyOf = (item: PostItem, me?: string): Tally[] => (item.public ? item.tally : item.reactions.map((r) => ({ emoji: r.emoji, count: r.userIds.length, mine: Boolean(me && r.userIds.includes(me)) })));
 
 // Tap the heart to love it, hold it for the others. The same reactions as in the chat.
-function Actions({ item, me, onComment }: { item: PostItem; me?: string; onComment: () => void }) {
+function Actions({ item, me, onComment, onWatch }: { item: PostItem; me?: string; onComment: () => void; onWatch?: () => void }) {
   const toast = useToast();
   const start = tallyOf(item, me), replies = item.replies;
   const [list, setList] = useState(start);
@@ -64,6 +64,11 @@ function Actions({ item, me, onComment }: { item: PostItem; me?: string; onComme
           <Ionicons name="chatbubble-outline" size={23} color={Ink.text} />
           {replies > 0 && <T as="label" color={Ink.muted} style={{ fontSize: 14 }}>{replies}</T>}
         </Pressable>
+        {onWatch && (
+          <Pressable accessibilityRole="button" accessibilityLabel="Watch full screen" onPress={onWatch} style={[s.action, { marginLeft: 'auto', justifyContent: 'center' }]}>
+            <Ionicons name="expand-outline" size={23} color={Ink.text} />
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -134,7 +139,7 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
       {words && !whole ? <Pressable accessibilityRole="button" accessibilityLabel={`${item.text}. Open post`} onPress={() => openPost(item.id)}>{words}</Pressable> : words}
       {item.photoUri ? <Photo uri={item.photoUri} label={`Photo from ${item.from.name}`} /> : null}
       {item.url ? <LinkCard url={item.url} known={item.link} wide /> : null}
-      <Actions item={item} me={me} onComment={comment} />
+      <Actions item={item} me={me} onComment={comment} onWatch={!item.public && item.link && (item.link.shape === 'tall' || item.link.shape === 'wide') && !item.link.isSong ? () => router.push({ pathname: '/watch', params: { url: item.link!.url } }) : undefined} />
       <ActionMenu title={own ? 'Your post' : `${first}'s post`} actions={menu ? actions : null} onClose={() => setMenu(false)} />
       {safety}
     </View>

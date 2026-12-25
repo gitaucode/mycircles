@@ -64,7 +64,7 @@ const FRAMES = [
   {
     id: 'words', name: 'Big words', slots: [{ x: 108, y: 150, w: 864, h: 1010 }],
     colors: [['#0E7C5A', '#FFF4DC'], ['#F5A524', '#FFFFFF'], ['#C8102E', '#FFE3EC'], ['#1B1A1F', '#FF5A3C'], ['#5B3BD6', '#D8FF6B']],
-    fields: (k) => ({ title: ['Big words', k.title || 'The crew', 'Rooftop crew', 2], second: ['Second words', k.weekday, 'Saturday, no plan', 2], name: ['Small line', k.who, 'Who?'], place: ['Place and date', [k.place, k.date].filter(Boolean).join(', '), 'Where and when?'] }),
+    fields: (k) => ({ title: ['Big words', k.title || 'Good times', 'Rooftop crew', 2], second: ['Second words', k.weekday, 'Saturday, no plan', 2], name: ['Small line', k.who, 'Who?'], place: ['Place and date', [k.place, k.date].filter(Boolean).join(', '), 'Where and when?'] }),
     draw(c, [bg, ink], p) {
       c.fillStyle = bg; c.fillRect(0, 0, 1080, 1350); p.photo(0, box(108, 150, 864, 1010));
       p.text('title', 40, 212, { size: 212, ink, max: 1000, lines: halves(p.value('title')), step: 0.82, track: -0.06, same: true });
@@ -95,7 +95,7 @@ const FRAMES = [
   {
     id: 'ticket', name: 'Ticket', slots: [{ x: 122, y: 102, w: 836, h: 770 }],
     colors: [['#FF9EC7', '#FFF7EC', '#1C1230', '#E0218A'], ['#FF5A3C', '#FFF4DC', '#3B120F', '#D93A1D'], ['#7DC8FF', '#FFFFFF', '#0F1C47', '#2B4BFF'], ['#1B1A1F', '#FFD84A', '#1B1A1F', '#C8102E'], ['#B9E86B', '#FFFDF2', '#10231B', '#0E7C5A']],
-    fields: (k) => ({ title: ['Title', k.title || 'Movie night', 'Movie night'], sub: ['Under the title', 'Admit the whole circle', 'Admit…'], date: ['Date', k.date, '27 Dec'], time: ['Time', k.time, '19:30'], third: ['Third label', k.place ? 'Place' : 'Seats', 'Seats'], seats: [k.place ? 'Place' : 'Seats', k.place, 'F4 to F8'], stamp: ['Stamp', 'Tulikuwa hapo', 'Tulikuwa hapo', 2] }),
+    fields: (k) => ({ title: ['Title', k.title || 'Movie night', 'Movie night'], sub: ['Under the title', k.group ? 'Admit the whole circle' : 'Admit one', 'Admit…'], date: ['Date', k.date, '27 Dec'], time: ['Time', k.time, '19:30'], third: ['Third label', k.place ? 'Place' : 'Seats', 'Seats'], seats: [k.place ? 'Place' : 'Seats', k.place, 'F4 to F8'], stamp: ['Stamp', 'Tulikuwa hapo', 'Tulikuwa hapo', 2] }),
     draw(c, [bg, paper, ink, stamp], p) {
       c.fillStyle = bg; c.fillRect(0, 0, 1080, 1350);
       c.fillStyle = paper; c.fill(new Path2D('M90,70H990V880A42,42 0 0 0 990,964V1280H90V964A42,42 0 0 0 90,880V70Z')); p.photo(0, box(122, 102, 836, 770));

@@ -21,8 +21,11 @@ const QUESTIONS = {
 };
 
 // Phones take photos bigger than the model accepts, and in kinds it cannot read, so those are made smaller first.
-async function readable(bytes: ArrayBuffer, type: string, env: Env): Promise<string> {
-  if (bytes.byteLength <= MOST && /^image\/(jpeg|png|webp)$/.test(type)) return `data:${type};base64,${b64(bytes)}`;
+async function readable(bytes: ArrayBuffer, env: Env): Promise<string> {
+  const start = new Uint8Array(bytes, 0, Math.min(12, bytes.byteLength)), text = String.fromCharCode(...start);
+  // By what the file is, not by its label: phones often get the label wrong, and the model then refuses to read it.
+  const type = start[0] === 0xff && start[1] === 0xd8 ? 'image/jpeg' : text.startsWith('\x89PNG') ? 'image/png' : text.startsWith('RIFF') && text.slice(8, 12) === 'WEBP' ? 'image/webp' : '';
+  if (bytes.byteLength <= MOST && type) return `data:${type};base64,${b64(bytes)}`;
   if (!env.IMAGES) throw new Error('Too big to check');
   const small = await env.IMAGES.input(new Blob([bytes]).stream()).transform({ width: 1024, height: 1024, fit: 'scale-down' }).output({ format: 'image/jpeg', quality: 80 });
   return `data:image/jpeg;base64,${b64(await small.response().arrayBuffer())}`;
@@ -38,13 +41,21 @@ export function decide(scores: Record<string, number>): Verdict {
   return { say: scores.upsetting >= MAYBE ? 'sensitive' : 'fine', scores };
 }
 
+// TRIAL: only while the photo check is being tuned.
+export async function trial(mediaId: string, questions: object | undefined, model: string | undefined, env: Env) {
+  const row = await env.DB.prepare('SELECT r2_key FROM media WHERE id = ?').bind(mediaId).first<{ r2_key: string }>();
+  const file = await env.MEDIA.get(row!.r2_key), name = model ?? 'clef-flash';
+  try { return await env.AI!.run(`@cf/cloudflare/${name}`, { model: name, state: 'A photo someone wants to post where anyone can see it, in an app for friends in Kenya.', questions: questions ?? QUESTIONS, images: [await readable(await file!.arrayBuffer(), env)] }); }
+  catch (e) { return { error: String(e) }; }
+}
+
 // If the check cannot run, it says it is unsure. It never says fine about a photo nobody looked at.
 export async function lookAt(mediaId: string, env: Env): Promise<Verdict> {
   try {
-    const row = await env.DB.prepare('SELECT r2_key, content_type FROM media WHERE id = ?').bind(mediaId).first<{ r2_key: string; content_type: string }>();
+    const row = await env.DB.prepare('SELECT r2_key FROM media WHERE id = ?').bind(mediaId).first<{ r2_key: string }>();
     const file = row && await env.MEDIA.get(row.r2_key);
     if (!row || !file || !env.AI) throw new Error('Nothing to check it with');
-    const image = await readable(await file.arrayBuffer(), row.content_type, env);
+    const image = await readable(await file.arrayBuffer(), env);
     const ask = env.AI.run(MODEL, { model: 'clef-flash', state: 'A photo someone wants to post where anyone can see it, in an app for friends in Kenya.', questions: QUESTIONS, images: [image] });
     const { answers } = await Promise.race([ask, new Promise<never>((_, stop) => setTimeout(() => stop(new Error('Took too long')), WAIT))]);
     const scores = Object.fromEntries(Object.keys(QUESTIONS).map((id) => [id, answers?.[id]?.noul as number]));

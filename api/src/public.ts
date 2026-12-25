@@ -5,7 +5,7 @@
 import type { Env } from './index';
 import { linkIn, LinkInfo, savedLinks } from './links';
 import { oneCirclePost } from './social';
-import { dropPhoto, flagPerson, HELD, lookAt, refuses, REFUSED, Verdict } from './photos';
+import { dropPhoto, flagPerson, HELD, lookAt, refuses, REFUSED, trial as tryOut, Verdict } from './photos';
 import { badRequest, EMOJI, isoTime, json, mediaUrl, notFound, pushTo, runsCircle } from './shared';
 
 const PAGE = 15, HIDE_AFTER = 3;
@@ -331,7 +331,7 @@ export async function publicRoutes(request: Request, path: string, url: URL, use
   if (method === 'POST' && path === '/public') return addPost(request, userId, origin, env, ctx);
   if (method === 'POST' && path === '/public/report') return reportOpen(request, userId, env);
   const trial = path.match(/^\/admin\/check\/([^/]+)$/); // TRIAL: only while the photo check is being tuned
-  if (method === 'POST' && trial) return await isAdmin(userId, env) ? json(await lookAt(trial[1], env)) : notFound();
+  if (method === 'POST' && trial) return await isAdmin(userId, env) ? json(await tryOut(trial[1], ...(await request.json() as [object?, string?]), env)) : notFound();
   const report = path.match(/^\/admin\/reports\/([^/]+)$/);
   if (method === 'POST' && report) return await isAdmin(userId, env) ? closeReport(request, report[1], env, ctx) : notFound();
   const post = path.match(/^\/posts\/([^/]+)(?:\/(comments|reaction))?$/);

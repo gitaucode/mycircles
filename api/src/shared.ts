@@ -19,7 +19,7 @@ export type MessageRow = {
   deleted_at: string | null;
   sender_avatar_id: string | null;
   sender_photo_id: string | null;
-  plan_id: string | null;
+  plan_id: string | null; shared_post: string | null;
   reply_to: string | null;
   r_type: string | null;
   r_text: string | null;
@@ -176,6 +176,7 @@ export async function mapMessage(row: MessageRow, origin: string, env: Env, reac
     mediaId:       deleted ? undefined : row.media_id ?? undefined,
     mediaUrl:      !deleted && row.media_id ? await mediaUrl(row.media_id, origin, env) : undefined,
     planId:        row.plan_id ?? undefined,
+    sharedPost:    deleted ? undefined : row.shared_post ?? undefined, // only the id: the app asks for the post itself, so blocks and deletions hold
     replyTo:       !deleted && row.reply_to ? { id: row.reply_to, name: row.r_name ?? '', type: row.r_type ?? 'deleted', text: row.r_type === 'deleted' ? undefined : row.r_text ?? undefined } : undefined,
     story:         !deleted && row.story_by ? { userId: row.story_by, name: row.story_name ?? '', text: row.story_text ?? undefined } : undefined,
     reactions:     deleted ? [] : reactions,
@@ -205,7 +206,7 @@ export const MESSAGE_SELECT = `SELECT m.id, m.circle_id, m.sender_id, ${PERSON.n
     m.type, m.text, m.voice_duration, m.memory_caption, m.media_id, m.created_at, m.seq, m.deleted_at,
     m.plan_id, m.reply_to, CASE WHEN rm.deleted_at IS NULL THEN rm.type ELSE 'deleted' END AS r_type,
     substr(rm.text, 1, 140) AS r_text, COALESCE(ri.name, ru.name) AS r_name,
-    m.story_by, m.story_text, COALESCE(si.name, su.name) AS story_name
+    m.shared_post, m.story_by, m.story_text, COALESCE(si.name, su.name) AS story_name
   FROM messages m JOIN users u ON u.id = m.sender_id ${identity('m.sender_id', 'm.circle_id')}
   LEFT JOIN messages rm ON rm.id = m.reply_to LEFT JOIN users ru ON ru.id = rm.sender_id
   LEFT JOIN circle_identities ri ON ri.user_id = rm.sender_id AND ri.circle_id = rm.circle_id

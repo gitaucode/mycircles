@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Action, ActionMenu, Face, T } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCircles } from '../../hooks/useCircles';
+import { startPost } from '../../lib/startPhoto';
 import { useWaiting } from '../../lib/waiting';
 import { Ink } from '../../constants/theme';
 
@@ -23,13 +24,13 @@ function TabBar({ state, navigation }: any) {
   const unread = circles.reduce((sum, c) => sum + (c.unreadCount ?? 0), 0);
   // Only things you share. Starting and finding circles lives in Chats.
   const actions: Action[] = [
-    { label: 'New post', icon: 'create-outline', onPress: () => router.push('/modal/new-post') },
+    { label: 'New post', icon: 'create-outline', onPress: () => startPost() },
     { label: 'Add to a story', icon: 'aperture-outline', onPress: () => router.push('/modal/new-story') },
     { label: "Say you're free", icon: 'hand-left-outline', onPress: () => router.push('/modal/free') },
     { label: 'Start a plan', icon: 'calendar-outline', onPress: () => router.push('/modal/new-plan') },
   ];
   // The rest need a circle, so without one the button goes straight to a post.
-  const add = () => (circles.length ? setAdding(true) : router.push('/modal/new-post'));
+  const add = () => (circles.length ? setAdding(true) : startPost());
   const tab = (t: (typeof TABS)[number]) => {
     const index = state.routes.findIndex((r: any) => r.name === t.name), on = state.index === index;
     return (

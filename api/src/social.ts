@@ -217,14 +217,14 @@ async function joinFree(request: Request, id: string, userId: string, env: Env, 
 const PAGE = 15;
 const STAMP = (column: string) => `substr(replace(${column}, ' ', 'T'), 1, 19)`; // the two date styles, made to sort together
 
-type FeedMessage = FaceRow & { id: string; circle_id: string; circle_name: string; type: string; text: string | null; media_id: string | null; memory_caption: string | null; post_id: string | null; created_at: string; sort: string };
+type FeedMessage = FaceRow & { id: string; circle_id: string; circle_name: string; type: string; text: string | null; media_id: string | null; memory_caption: string | null; post_id: string | null; shared_post: string | null; created_at: string; sort: string };
 
 // `own` narrows it to what this person posted, for their own page.
 async function feed(userId: string, before: string, origin: string, env: Env, own = false, only = '') {
   const now = new Date().toISOString();
   const [{ results: posts }, { results: moments }] = await Promise.all([
     env.DB.prepare(
-      `SELECT * FROM (SELECT m.id, m.circle_id, c.name AS circle_name, m.type, m.text, m.media_id, m.memory_caption, m.post_id, m.created_at, m.sender_id AS user_id, ${FACE},
+      `SELECT * FROM (SELECT m.id, m.circle_id, c.name AS circle_name, m.type, m.text, m.media_id, m.memory_caption, m.post_id, m.shared_post, m.created_at, m.sender_id AS user_id, ${FACE},
          ${STAMP('m.created_at')} || '|' || m.id AS sort
        FROM messages m JOIN circles c ON c.id = m.circle_id JOIN users u ON u.id = m.sender_id ${identity('m.sender_id', 'm.circle_id')}
        WHERE m.circle_id IN ${MINE} AND m.deleted_at IS NULL AND ${own ? 'm.sender_id = ?1' : unblocked('m.sender_id')}
@@ -265,7 +265,7 @@ async function feed(userId: string, before: string, origin: string, env: Env, ow
     return {
       kind: raw ? 'link' as const : post!.type === 'text' ? 'text' as const : 'photo' as const, id: post!.id, circleId: post!.circle_id, circleName: post!.circle_name, at: isoTime(post!.created_at),
       from: await person(post!, origin, env), photoUri: post!.media_id ? await mediaUrl(post!.media_id, origin, env) : undefined,
-      url: raw ?? undefined, link: raw ? links.get(raw) : undefined, text: (raw ? post!.text!.replace(raw, '').replace(/\s{2,}/g, ' ').trim() : post!.text ?? post!.memory_caption) || undefined,
+      url: raw ?? undefined, link: raw ? links.get(raw) : undefined, sharedPost: post!.shared_post ?? undefined, text: (raw ? post!.text!.replace(raw, '').replace(/\s{2,}/g, ' ').trim() : post!.text ?? post!.memory_caption) || undefined,
       reactions: reactions.get(post!.id) ?? [] as Reaction[], replies: answers.find((x) => x.id === post!.id)?.n ?? 0,
     };
   }))).filter((item) => item !== null);

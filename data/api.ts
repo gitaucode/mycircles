@@ -302,6 +302,7 @@ export type ChatMessage = {
   mediaId?: string;
   mediaUrl?: string;
   planId?: string;
+  sharedPost?: string; // a public post passed on to this circle
   replyTo?: { id: string; name: string; type: string; text?: string };
   story?: { userId: string; name: string; text?: string };
   reactions: Reaction[];
@@ -314,7 +315,7 @@ export function getMessages(circleId: string, afterSeq?: number, limit = 50): Pr
 }
 
 export function postMessage(circleId: string, input: {
-  type: string; text?: string; memoryCaption?: string; mediaId?: string; voiceDuration?: string; replyTo?: string; storyId?: string; postId?: string;
+  type: string; text?: string; memoryCaption?: string; mediaId?: string; voiceDuration?: string; replyTo?: string; storyId?: string; postId?: string; sharedPost?: string;
 }): Promise<ChatMessage> {
   return request<ChatMessage>(`/circles/${circleId}/messages`, { method: 'POST', body: JSON.stringify(input) });
 }
@@ -424,7 +425,7 @@ export type StoryItem = {
 export type Ring = { circleId: string; count: number; unseen: number; latest: string; last: Person };
 export type Tally = { emoji: string; count: number; mine: boolean };
 type PostBody = { kind: 'photo' | 'link' | 'text'; id: string; at: string; from: Person; photoUri?: string; url?: string; link?: LinkInfo; text?: string; replies: number };
-export type CirclePost = PostBody & { public?: undefined; circleId: string; circleName: string; reactions: Reaction[] };
+export type CirclePost = PostBody & { public?: undefined; circleId: string; circleName: string; reactions: Reaction[]; sharedPost?: string };
 // `from.id` is a username here, never the id used inside circles.
 export type PublicPost = PostBody & { public: true; mine: boolean; hidden: boolean; tally: Tally[] };
 export type PostItem = CirclePost | PublicPost;

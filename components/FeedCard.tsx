@@ -4,6 +4,8 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Action, ActionMenu, Cover, Face, IconButton, T } from './ui';
 import LinkCard from './LinkCard';
+import SharedPost, { SHARED } from './SharedPost';
+import ShareSheet from './ShareSheet';
 import { Font, Ink } from '../constants/theme';
 import { deleteMessage, deletePublicPost, FeedItem, PostItem, reactTo, reactToPublic, Tally } from '../data/api';
 import { useCircles } from '../hooks/useCircles';
@@ -25,7 +27,7 @@ function Photo({ uri, label }: { uri: string; label: string }) {
 const tallyOf = (item: PostItem, me?: string): Tally[] => (item.public ? item.tally : item.reactions.map((r) => ({ emoji: r.emoji, count: r.userIds.length, mine: Boolean(me && r.userIds.includes(me)) })));
 
 // Tap the heart to love it, hold it for the others. The same reactions as in the chat.
-function Actions({ item, me, onComment, onWatch }: { item: PostItem; me?: string; onComment: () => void; onWatch?: () => void }) {
+function Actions({ item, me, onComment, onWatch, onShare }: { item: PostItem; me?: string; onComment: () => void; onWatch?: () => void; onShare?: () => void }) {
   const toast = useToast();
   const start = tallyOf(item, me), replies = item.replies;
   const [list, setList] = useState(start);
@@ -64,6 +66,11 @@ function Actions({ item, me, onComment, onWatch }: { item: PostItem; me?: string
           <Ionicons name="chatbubble-outline" size={23} color={Ink.text} />
           {replies > 0 && <T as="label" color={Ink.muted} style={{ fontSize: 14 }}>{replies}</T>}
         </Pressable>
+        {onShare && (
+          <Pressable accessibilityRole="button" accessibilityLabel="Share to your circles" onPress={onShare} style={s.action}>
+            <Ionicons name="paper-plane-outline" size={23} color={Ink.text} />
+          </Pressable>
+        )}
         {onWatch && (
           <Pressable accessibilityRole="button" accessibilityLabel="Watch full screen" onPress={onWatch} style={[s.action, { marginLeft: 'auto', justifyContent: 'center' }]}>
             <Ionicons name="expand-outline" size={23} color={Ink.text} />
@@ -104,6 +111,7 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
   const toast = useToast();
   const { circles } = useCircles();
   const [menu, setMenu] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const { actionsFor, safety } = useSafety(item.public ? null : item.circleId, onGone);
   const own = item.public ? item.mine : item.from.id === me;
   const first = item.from.name.split(' ')[0], name = item.public ? item.from.name : first;
@@ -121,7 +129,8 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
       : [...actionsFor({ userId: item.from.id, name: first, messageId: item.id, kind: 'post' }),
         ...(!item.public && circles.find((c) => c.id === item.circleId)?.canModerate ? [{ label: 'Delete for everyone', icon: 'trash-outline' as const, danger: true, onPress: remove }] : [])]),
   ];
-  const words = item.text ? <T style={s.words}>{item.text}</T> : null;
+  const shared = item.public ? undefined : item.sharedPost;
+  const words = item.text && !(shared && item.text === SHARED) ? <T style={s.words}>{item.text}</T> : null;
   return (
     <View style={[s.post, whole && { borderTopWidth: 0, paddingTop: 0 }]}>
       <View style={s.head}>
@@ -138,9 +147,11 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
       {item.public && item.hidden ? <T as="small" color={Ink.accent} style={{ paddingHorizontal: 16 }}>Only you can see this. People reported it, and we are checking.</T> : null}
       {words && !whole ? <Pressable accessibilityRole="button" accessibilityLabel={`${item.text}. Open post`} onPress={() => openPost(item.id)}>{words}</Pressable> : words}
       {item.photoUri ? <Photo uri={item.photoUri} label={`Photo from ${item.from.name}`} /> : null}
+      {shared ? <SharedPost id={shared} wide /> : null}
       {item.url ? <LinkCard url={item.url} known={item.link} wide /> : null}
-      <Actions item={item} me={me} onComment={comment} onWatch={!item.public && item.link && (item.link.shape === 'tall' || item.link.shape === 'wide') && !item.link.isSong ? () => router.push({ pathname: '/watch', params: { url: item.link!.url } }) : undefined} />
+      <Actions item={item} me={me} onComment={comment} onShare={item.public && !item.hidden ? () => setSharing(true) : undefined} onWatch={!item.public && item.link && (item.link.shape === 'tall' || item.link.shape === 'wide') && !item.link.isSong ? () => router.push({ pathname: '/watch', params: { url: item.link!.url } }) : undefined} />
       <ActionMenu title={own ? 'Your post' : `${first}'s post`} actions={menu ? actions : null} onClose={() => setMenu(false)} />
+      {sharing && <ShareSheet post={item.id} onClose={() => setSharing(false)} />}
       {safety}
     </View>
   );

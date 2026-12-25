@@ -1,6 +1,6 @@
 // ─── Environment ─────────────────────────────────────────────────────────────
 
-import { publicRoutes } from './public';
+import { publicRoutes, canShare } from './public';
 import { canEmail, changePassword, forgotPassword, resetPassword } from './password';
 import { CircleRoom } from './room';
 import { LinkInfo, lookUp } from './links';
@@ -847,7 +847,7 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
   if (!isMember) return unauthorized();
 
   const body = await request.json() as {
-    type?: string; text?: string; voiceDuration?: string; memoryCaption?: string; mediaId?: string; replyTo?: string; storyId?: string; postId?: string;
+    type?: string; text?: string; voiceDuration?: string; memoryCaption?: string; mediaId?: string; replyTo?: string; storyId?: string; postId?: string; sharedPost?: string;
   };
   if (!body.type) return badRequest('Message type is required');
   if (!['text', 'voice', 'memory'].includes(body.type)) return badRequest('Unknown message type');
@@ -856,6 +856,7 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
   if ((body.text?.length ?? 0) > 4000) return badRequest('That message is too long');
   if (body.replyTo && !await env.DB.prepare('SELECT 1 FROM messages WHERE id = ? AND circle_id = ?').bind(body.replyTo, circleId).first())
     return badRequest('That message is not in this circle');
+  if (body.sharedPost && (body.type !== 'text' || !await canShare(String(body.sharedPost), userId, env))) return json({ message: 'That post is not here any more' }, { status: 409 });
   const story = body.storyId ? await env.DB.prepare(
     'SELECT s.user_id, s.text FROM stories s JOIN story_circles sc ON sc.story_id = s.id WHERE s.id = ? AND sc.circle_id = ? AND s.expires_at > ?'
   ).bind(body.storyId, circleId, new Date().toISOString()).first<{ user_id: string; text: string | null }>() : null;
@@ -868,8 +869,8 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
 
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    `INSERT INTO messages (id, circle_id, sender_id, type, text, voice_duration, memory_caption, media_id, reply_to, story_by, story_text, post_id, seq)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(seq), 0) + 1 FROM messages`
+    `INSERT INTO messages (id, circle_id, sender_id, type, text, voice_duration, memory_caption, media_id, reply_to, story_by, story_text, post_id, shared_post, seq)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(seq), 0) + 1 FROM messages`
   ).bind(
     id, circleId, userId, body.type,
     body.text?.trim() ?? null,
@@ -880,6 +881,7 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
     story?.user_id ?? null,
     story?.text?.slice(0, 140) ?? null,
     typeof body.postId === 'string' && /^[\w-]{8,64}$/.test(body.postId) ? body.postId : null,
+    body.sharedPost ?? null,
   ).run();
 
   const row = await env.DB.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).bind(id).first<MessageRow>();

@@ -10,7 +10,7 @@ import Soundtrack from '../../components/Soundtrack';
 import { Font, Ink } from '../../constants/theme';
 import { addMomentPhoto, getCircleDetails, getMoment, inviteLinkFor, likeMomentPhoto, Moment, MomentPhoto, removeMomentPhoto } from '../../data/api';
 import { editPhoto } from '../../lib/photoEditor';
-import { sendPhoto } from '../../lib/startPhoto';
+import { startPost } from '../../lib/startPhoto';
 import { canMakeVideo, makeStoryVideo } from '../../lib/storyVideo';
 import { useToast } from '../../providers/ToastProvider';
 
@@ -179,8 +179,7 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
       time: moment.startsAt && new Date(moment.startsAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }, 'frames');
     setPaused(false);
     if (!done) return;
-    sendPhoto(done as ImagePicker.ImagePickerAsset);
-    router.push({ pathname: '/modal/new-post', params: { circle: moment.circleId } });
+    startPost({ circle: moment.circleId, photo: done as ImagePicker.ImagePickerAsset });
   }
   async function makeVideo() {
     const invite = await getCircleDetails(moment.circleId).then((c) => (c.inviteToken ? inviteLinkFor(c.inviteToken) : '')).catch(() => '');

@@ -55,9 +55,10 @@ const SIDES: { id: Side; label: string }[] = [{ id: 'circles', label: 'Your circ
 export default function FeedScreen() {
   const { user } = useAuth();
   const { circles, isLoading, refresh } = useCircles();
-  const sent = useLocalSearchParams<{ side?: Side; at?: string }>();
+  const sent = useLocalSearchParams<{ side?: Side; at?: string; write?: string; circle?: string }>();
+  const page = useRef<FlatList<FeedItem>>(null);
   const [picked, setPicked] = useState<Side | null>(null);
-  useEffect(() => { if (sent.side) setPicked(sent.side); }, [sent.side, sent.at]);
+  useEffect(() => { if (sent.side) setPicked(sent.side); if (sent.write) page.current?.scrollToOffset({ offset: 0, animated: false }); }, [sent.side, sent.at, sent.write]);
   // With no circles yet, the open side is the one with something on it.
   const side: Side = picked ?? (!isLoading && !circles.length ? 'everyone' : 'circles'), open = side === 'everyone';
   const [openPage, setOpen] = useState<{ items: PublicPost[]; next: string | null } | null>(null);
@@ -123,7 +124,7 @@ export default function FeedScreen() {
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <Pull onRefresh={again}>
-        <FlatList data={items} keyExtractor={(i) => i.id} onEndReached={older} onEndReachedThreshold={1} showsVerticalScrollIndicator={false}
+        <FlatList ref={page} data={items} keyboardShouldPersistTaps="handled" keyExtractor={(i) => i.id} onEndReached={older} onEndReachedThreshold={1} showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={false} onRefresh={again} tintColor={Ink.text} />}
           contentContainerStyle={s.page}
           renderItem={({ item }) => <FeedCard item={item} me={user?.id} onGone={again} />}
@@ -142,7 +143,7 @@ export default function FeedScreen() {
                 <Bell count={invites + asks} />
               </View>
               {user && !isLoading && home && <FirstSteps key={user.id} me={user.id} circles={circles} planned={home.free.some((f) => f.mine || f.free!.going) || cameras.length > 0} />}
-              {(open || circles.length > 0) && <Composer side={side} />}
+              {(open || circles.length > 0) && <Composer side={side} start={sent.write ? sent.at : undefined} circle={sent.circle || undefined} onPosted={again} />}
               {open && !isLoading && !circles.length && <CirclesToJoin />}
               {!open && circles.length > 0 && <View style={{ paddingTop: 2 }}><Stories rings={home?.stories ?? []} /></View>}
             </View>

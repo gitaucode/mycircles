@@ -11,6 +11,7 @@ import Pull from '../../components/Pull';
 import { Font, Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { FeedItem, getMyMoments, getMyPosts, getYou, PastMoment, You } from '../../data/api';
+import { startPost } from '../../lib/startPhoto';
 import { useCircles } from '../../hooks/useCircles';
 
 const TABS = ['Posts', 'Moments', 'Songs'] as const;
@@ -49,7 +50,7 @@ export default function YouScreen() {
     : tab === 'Songs' ? (you?.songs ?? []).map((song) => ({ key: song.url, song }))
       : Array.from({ length: Math.ceil(moments.length / 2) }, (_, i) => ({ key: `m${i}`, moments: moments.slice(i * 2, i * 2 + 2) }));
   const empty = {
-    Posts: { text: 'Photos, videos, songs and words you share show up here.', label: 'Post something', go: () => router.push('/modal/new-post') },
+    Posts: { text: 'Photos, videos, songs and words you share show up here.', label: 'Post something', go: () => startPost() },
     Moments: { text: 'Go to a plan with your people. The photos everyone took stay here afterwards.', label: 'Start a plan', go: () => router.push('/modal/new-plan') },
     Songs: { text: 'Songs you share in a chat or pick for a plan land here.', label: 'Open your chats', go: () => router.push('/(tabs)/circles') },
   }[tab];

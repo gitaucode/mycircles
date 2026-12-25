@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { Action, ActionMenu, Backdrop, Button, Cluster, glass, Face, goBack, IconButton, T } from '../../../components/ui';
+import SharedPost, { SHARED } from '../../../components/SharedPost';
 import LinkCard, { openLink, playableLink, trimLink } from '../../../components/LinkCard';
 import VoiceNote, { clock } from '../../../components/VoiceNote';
 import { Font, Ink } from '../../../constants/theme';
@@ -90,8 +91,8 @@ function Bubble({ m, own, me, onHold, onPhoto, onReact }: { m: Row; own: boolean
     );
   } else {
     const link = m.type === 'text' ? playableLink(m.text) : undefined;
-    const words = link ? (m.text ?? '').replace(link, '').replace(/\s{2,}/g, ' ').trim() : m.text ?? ''; // the card stands in for the link
-    const bubble = link && !words && !m.replyTo && !m.story ? null : (
+    const words = link ? (m.text ?? '').replace(link, '').replace(/\s{2,}/g, ' ').trim() : m.sharedPost && m.text === SHARED ? '' : m.text ?? ''; // the card stands in for the link
+    const bubble = (link || m.sharedPost) && !words && !m.replyTo && !m.story ? null : (
       <Pressable onLongPress={onHold} onPress={() => setShowTime(!showTime)} style={[s.bubble, own ? { backgroundColor: Ink.text } : glass]}>
         {m.replyTo && (
           <View style={[s.quote, { borderLeftColor: own ? '#8D8896' : Ink.soft }]}>
@@ -110,7 +111,7 @@ function Bubble({ m, own, me, onHold, onPhoto, onReact }: { m: Row; own: boolean
           : words ? <Words text={words} color={front} /> : null}
       </Pressable>
     );
-    content = link ? <>{bubble}<LinkCard url={link} onHold={onHold} /></> : bubble;
+    content = <>{bubble}{m.sharedPost ? <SharedPost id={m.sharedPost} onHold={onHold} /> : link ? <LinkCard url={link} onHold={onHold} /> : null}</>;
   }
   return (
     <View>

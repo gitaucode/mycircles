@@ -57,6 +57,9 @@ export async function listPosts(userId: string, before: string, origin: string, 
 }
 const seePost = (id: string, userId: string, env: Env) => env.DB.prepare(`${POSTS} AND p.id = ?2`).bind(userId, id).first<PostRow>();
 
+// Only a post this person can see, and that is not hidden while reports are checked, can be passed on.
+export const canShare = async (id: string, userId: string, env: Env) => { const post = await seePost(id, userId, env); return Boolean(post && !post.hidden); };
+
 async function addPost(request: Request, userId: string, origin: string, env: Env): Promise<Response> {
   const body = await request.json() as { text?: string; mediaId?: string };
   const text = typeof body.text === 'string' ? body.text.trim() : '';

@@ -13,7 +13,7 @@ import {
 } from '../../../data/api';
 import { useAuth } from '../../../contexts/AuthContext';
 import { editPhoto } from '../../../lib/photoEditor';
-import { sendPhoto } from '../../../lib/startPhoto';
+import { startPost } from '../../../lib/startPhoto';
 import { useCircles } from '../../../hooks/useCircles';
 import Pull from '../../../components/Pull';
 import JoinAsks from '../../../components/JoinAsks';
@@ -114,8 +114,7 @@ export default function CircleScreen() {
     if (result.canceled) return;
     const done = await editPhoto([result.assets[0].uri], { circle: circle?.name }, 'frames');
     if (!done) return;
-    sendPhoto(done as ImagePicker.ImagePickerAsset);
-    router.push({ pathname: '/modal/new-post', params: { circle: id } });
+    startPost({ circle: id, photo: done as ImagePicker.ImagePickerAsset });
   }
 
   const owner = Boolean(circle?.isOwner), runs = Boolean(details?.canModerate);

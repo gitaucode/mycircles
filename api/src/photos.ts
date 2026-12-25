@@ -5,7 +5,8 @@ import { b64 } from './shared';
 
 const MODEL = '@cf/cloudflare/clef-flash';
 const WAIT = 15_000, MOST = 4 * 1024 * 1024; // the model takes photos up to 4 MB
-const NO = 0.85, MAYBE = 0.5;
+// Tried on 39 ordinary photos and frames (beach, football, parties, raw meat): none scored above 0.21 on anything. A classical nude scored 0.56, spilt blood 0.78.
+const NO = 0.85, MAYBE = 0.4;
 
 export type Verdict = { say: 'fine' | 'sensitive' | 'unsure' | 'no'; why?: Reason; scores?: Record<string, number> };
 type Reason = 'child' | 'sexual' | 'gore' | 'unchecked';
@@ -39,14 +40,6 @@ export function decide(scores: Record<string, number>): Verdict {
   if (sexual >= MAYBE || scores.child >= MAYBE) return { say: 'unsure', why: 'sexual', scores };
   if (scores.gore >= MAYBE) return { say: 'unsure', why: 'gore', scores };
   return { say: scores.upsetting >= MAYBE ? 'sensitive' : 'fine', scores };
-}
-
-// TRIAL: only while the photo check is being tuned.
-export async function trial(mediaId: string, questions: object | undefined, model: string | undefined, env: Env) {
-  const row = await env.DB.prepare('SELECT r2_key FROM media WHERE id = ?').bind(mediaId).first<{ r2_key: string }>();
-  const file = await env.MEDIA.get(row!.r2_key), name = model ?? 'clef-flash';
-  try { return await env.AI!.run(`@cf/cloudflare/${name}`, { model: name, state: 'A photo someone wants to post where anyone can see it, in an app for friends in Kenya.', questions: questions ?? QUESTIONS, images: [await readable(await file!.arrayBuffer(), env)] }); }
-  catch (e) { return { error: String(e) }; }
 }
 
 // If the check cannot run, it says it is unsure. It never says fine about a photo nobody looked at.

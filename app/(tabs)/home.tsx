@@ -5,6 +5,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Cover, Face, T } from '../../components/ui';
 import FeedCard from '../../components/FeedCard';
+import Composer from '../../components/Composer';
 import Pull from '../../components/Pull';
 import { Font, Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
@@ -143,7 +144,8 @@ export default function FeedScreen() {
                   </Pressable>
                 ))}
               </View>
-              {!open && circles.length > 0 && <View style={{ paddingTop: 10 }}><Stories rings={home?.stories ?? []} /></View>}
+              {(open || circles.length > 0) && <Composer side={side} />}
+              {!open && circles.length > 0 && <View style={{ paddingTop: 2 }}><Stories rings={home?.stories ?? []} /></View>}
             </View>
           }
           ListEmptyComponent={
@@ -152,8 +154,7 @@ export default function FeedScreen() {
                 : quiet && open ? (
                   <View style={s.empty}>
                     <T as="heading" style={{ textAlign: 'center' }}>Nobody has posted here yet</T>
-                    <T color={Ink.soft} style={{ textAlign: 'center', marginBottom: 8 }}>Posts here are seen by everyone on My Circles.</T>
-                    <Button label="Post something" onPress={() => router.push('/modal/new-post')} />
+                    <T color={Ink.soft} style={{ textAlign: 'center' }}>Posts here are seen by everyone on My Circles. Be the first.</T>
                   </View>
                 ) : quiet ? (
                   <View style={s.empty}>
@@ -161,7 +162,7 @@ export default function FeedScreen() {
                     <T color={Ink.soft} style={{ textAlign: 'center', marginBottom: 8 }}>
                       {circles.length ? 'Photos, videos, songs and posts from your circles show up here.' : 'Make a circle for friends, family or campus. Everything here comes from them.'}
                     </T>
-                    {circles.length ? <Button label="Post something" onPress={() => router.push('/modal/new-post')} /> : (
+                    {!circles.length && (
                       <><Button label="New circle" onPress={() => router.push('/modal/create-circle')} /><Button label="Join with an invite" kind="glass" onPress={() => router.push('/modal/join-circle')} /></>
                     )}
                   </View>

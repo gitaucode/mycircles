@@ -48,7 +48,7 @@ async function mapPosts(rows: PostRow[], userId: string, origin: string, env: En
     };
   }));
 }
-async function listPosts(userId: string, before: string, origin: string, env: Env, author?: string) {
+export async function listPosts(userId: string, before: string, origin: string, env: Env, author?: string) {
   const { results } = await env.DB.prepare(
     `${POSTS} AND p.created_at || '|' || p.id < ?2 ${author ? 'AND p.user_id = ?3' : ''} ORDER BY p.created_at DESC, p.id DESC LIMIT ${PAGE + 1}`
   ).bind(...[userId, before, ...(author ? [author] : [])]).all<PostRow>();

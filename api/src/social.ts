@@ -1,5 +1,6 @@
 // Everything on Home, plus Music and Watch. All of it comes from the circles you are in, and nowhere else.
 import type { Env } from './index';
+import { listPosts } from './public';
 import { HAS_LINK, isMusic, linkIn, LinkInfo, savedLinks } from './links';
 import { phaseOf, PLAN_WITH_COUNTS, readTimes, MomentPlan } from './moments';
 import {
@@ -424,6 +425,15 @@ async function myMoments(userId: string, origin: string, env: Env): Promise<Resp
 // ─── You ──────────────────────────────────────────────────────────────────────
 
 // Only ever about the person asking. Nobody else can open this for them.
+// What you shared, public and in circles, newest first. Where one list stops early, the page stops there too, so nothing is skipped.
+async function yourPosts(userId: string, before: string, origin: string, env: Env) {
+  const lists = await Promise.all([feed(userId, before, origin, env, true), listPosts(userId, before, origin, env, userId)]);
+  const key = (time: string, id: string) => `${time.slice(0, 19)}|${id}`, sort = (item: { at: string; id: string }) => key(item.at, item.id);
+  const stop = lists.flatMap((l) => (l.next ? [key(...(l.next.split('|') as [string, string]))] : [])).sort().pop() ?? null;
+  const all = lists.flatMap((l): { at: string; id: string }[] => l.items).filter((i) => sort(i) < before && (!stop || sort(i) >= stop)).sort((a, b) => (sort(a) < sort(b) ? 1 : -1));
+  return { items: all.slice(0, PAGE), next: all.length > PAGE ? sort(all[PAGE - 1]) : stop };
+}
+
 async function you(userId: string, origin: string, env: Env): Promise<Response> {
   const now = new Date().toISOString();
   const [{ results: plans }, counts, posts, { results: said }, { results: picked }] = await Promise.all([
@@ -435,9 +445,10 @@ async function you(userId: string, origin: string, env: Env): Promise<Response> 
     env.DB.prepare(
       `SELECT (SELECT COUNT(*) FROM circle_members WHERE user_id = ?1) AS circles,
          (SELECT COUNT(*) FROM (${PLAN_WITH_COUNTS} WHERE p.starts_at <= ?2 AND EXISTS (SELECT 1 FROM plan_members x WHERE x.plan_id = p.id AND x.user_id = ?1)) WHERE going >= needed) AS plans,
-         (SELECT COUNT(*) FROM moment_photos WHERE user_id = ?1) + (SELECT COUNT(*) FROM messages WHERE sender_id = ?1 AND type = 'memory' AND deleted_at IS NULL) AS photos`
+         (SELECT COUNT(*) FROM moment_photos WHERE user_id = ?1) + (SELECT COUNT(*) FROM messages WHERE sender_id = ?1 AND type = 'memory' AND deleted_at IS NULL)
+           + (SELECT COUNT(*) FROM posts WHERE user_id = ?1 AND media_id IS NOT NULL) AS photos`
     ).bind(userId, now).first<{ circles: number; plans: number; photos: number }>(),
-    feed(userId, '~', origin, env, true),
+    yourPosts(userId, '~', origin, env),
     env.DB.prepare(`SELECT m.text, m.created_at FROM messages m WHERE m.sender_id = ?1 AND m.type = 'text' AND m.deleted_at IS NULL AND m.circle_id IN ${MINE} AND ${HAS_LINK} ORDER BY m.seq DESC LIMIT 100`)
       .bind(userId).all<{ text: string; created_at: string }>(),
     env.DB.prepare(`SELECT ps.data, ps.created_at, p.title FROM plan_songs ps JOIN plans p ON p.id = ps.plan_id WHERE ps.user_id = ?1 AND p.circle_id IN ${MINE} ORDER BY ps.created_at DESC LIMIT 100`)
@@ -461,7 +472,7 @@ export async function social(request: Request, path: string, url: URL, userId: s
   if (method === 'GET') {
     if (path === '/home') return home(userId, origin, env);
     if (path === '/you') return you(userId, origin, env);
-    if (path === '/you/posts') return json(await feed(userId, url.searchParams.get('before') || '~', origin, env, true));
+    if (path === '/you/posts') return json(await yourPosts(userId, url.searchParams.get('before') || '~', origin, env));
     if (path === '/feed') return json(await feed(userId, url.searchParams.get('before') || '~', origin, env));
     if (path === '/music') return music(userId, env);
     if (path === '/watch') return watch(userId, origin, env);

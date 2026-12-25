@@ -7,7 +7,8 @@ import CirclePicks from '../../components/CirclePicks';
 import { Button, glass, IconButton, Sheet, T } from '../../components/ui';
 import { Font, Ink } from '../../constants/theme';
 import { addPublicPost, getLink, postMessage, uploadMedia } from '../../data/api';
-import { setFeedSide } from '../../lib/feedSide';
+import { setFeedSide, Side } from '../../lib/feedSide';
+import { takePhoto } from '../../lib/startPhoto';
 import { playableLink } from '../../components/LinkCard';
 import { useCircles } from '../../hooks/useCircles';
 import { useToast } from '../../providers/ToastProvider';
@@ -15,14 +16,15 @@ import { useToast } from '../../providers/ToastProvider';
 // Stays, unlike a story. Public unless you turn that off, and shared to your circles only if you ask for it.
 // The button always says who will see it.
 export default function NewPost() {
-  const { circle } = useLocalSearchParams<{ circle?: string }>();
+  const { circle, side } = useLocalSearchParams<{ circle?: string; side?: Side }>();
   const { circles } = useCircles();
   const toast = useToast();
-  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(takePhoto);
   const [text, setText] = useState('');
-  // Opened from inside a circle, it starts out for that circle alone.
-  const [open, setOpen] = useState(!circle);
-  const [sharing, setSharing] = useState(Boolean(circle));
+  // Opened from inside a circle, it starts out for that circle alone. From the circles side of the feed, for all of them.
+  const inside = Boolean(circle) || side === 'circles';
+  const [open, setOpen] = useState(!inside);
+  const [sharing, setSharing] = useState(inside);
   const [picked, setPicked] = useState<string[] | null>(circle ? [circle] : null); // null: all of them
   const [done, setDone] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);

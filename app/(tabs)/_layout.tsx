@@ -19,18 +19,15 @@ function TabBar({ state, navigation }: any) {
   const { circles } = useCircles();
   const [adding, setAdding] = useState(false);
   const unread = circles.reduce((sum, c) => sum + (c.unreadCount ?? 0), 0);
-  const actions: Action[] = circles.length === 0 ? [
-    { label: 'New post', icon: 'create-outline', onPress: () => router.push('/modal/new-post') },
-    { label: 'Start a circle', icon: 'people-outline', onPress: () => router.push('/modal/create-circle') },
-    { label: 'Join with an invite', icon: 'link-outline', onPress: () => router.push('/modal/join-circle') },
-    { label: 'Find circles', icon: 'search-outline', onPress: () => router.push('/discover') },
-  ] : [
+  // Only things you share. Starting and finding circles lives in Chats.
+  const actions: Action[] = [
     { label: 'New post', icon: 'create-outline', onPress: () => router.push('/modal/new-post') },
     { label: 'Add to a story', icon: 'aperture-outline', onPress: () => router.push('/modal/new-story') },
     { label: "Say you're free", icon: 'hand-left-outline', onPress: () => router.push('/modal/free') },
     { label: 'Start a plan', icon: 'calendar-outline', onPress: () => router.push('/modal/new-plan') },
-    { label: 'New circle', icon: 'people-outline', onPress: () => router.push('/modal/create-circle') },
   ];
+  // The rest need a circle, so without one the button goes straight to a post.
+  const add = () => (circles.length ? setAdding(true) : router.push('/modal/new-post'));
   const tab = (t: (typeof TABS)[number]) => {
     const index = state.routes.findIndex((r: any) => r.name === t.name), on = state.index === index;
     return (
@@ -50,7 +47,7 @@ function TabBar({ state, navigation }: any) {
     <View style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 8) }]}>
       <View style={s.bar} accessibilityRole="tablist">
         {TABS.slice(0, 2).map(tab)}
-        <Pressable accessibilityRole="button" accessibilityLabel="Add something" onPress={() => setAdding(true)} style={({ pressed }) => [s.add, pressed && { opacity: 0.8 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Add something" onPress={add} style={({ pressed }) => [s.add, pressed && { opacity: 0.8 }]}>
           <Ionicons name="add" size={30} color={Ink.text} />
         </Pressable>
         {TABS.slice(2).map(tab)}

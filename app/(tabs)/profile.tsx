@@ -69,7 +69,7 @@ export default function YouScreen() {
     : tab === 'Songs' ? (you?.songs ?? []).map((song) => ({ key: song.url, song }))
       : Array.from({ length: Math.ceil(moments.length / 2) }, (_, i) => ({ key: `m${i}`, moments: moments.slice(i * 2, i * 2 + 2) }));
   const empty = {
-    Posts: { text: 'Photos, videos, songs and words you share with your circles show up here.', label: 'Post something', go: () => router.push('/modal/new-post') },
+    Posts: { text: 'Photos, videos, songs and words you share show up here.', label: 'Post something', go: () => router.push('/modal/new-post') },
     Moments: { text: 'Go to a plan with your people. The photos everyone took stay here afterwards.', label: 'Start a plan', go: () => router.push('/modal/new-plan') },
     Songs: { text: 'Songs you share in a chat or pick for a plan land here.', label: 'See the playlists', go: () => router.push('/(tabs)/music') },
   }[tab];

@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
-import { Button, Face, glass, T } from './ui';
+import { Button, Face, T } from './ui';
 import { Ink } from '../constants/theme';
 import { joinFree, StoryItem } from '../data/api';
-import { soon } from '../lib/ago';
 import { useToast } from '../providers/ToastProvider';
 
 const first = (name: string) => name.split(' ')[0];
@@ -39,17 +38,3 @@ export function MeToo({ story, onChange, big }: { story: StoryItem; onChange: ()
     </View>
   );
 }
-
-export default function FreeCard({ story, onChange }: { story: StoryItem; onChange: () => Promise<unknown> | void }) {
-  return (
-    <View style={[s.card, glass]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${story.circleName} chat`} onPress={() => router.push(`/circle/${story.circleId}/chat`)} style={{ gap: 3 }}>
-        <T as="title" style={{ fontSize: 26, lineHeight: 30 }}>{story.mine ? "You're" : `${first(story.from.name)} is`} free{story.text ? `: ${story.text}` : ''}</T>
-        <T color={Ink.soft}>{soon(story.free!.startsAt)}, {story.circleName}</T>
-      </Pressable>
-      <MeToo story={story} onChange={onChange} />
-    </View>
-  );
-}
-
-const s = StyleSheet.create({ card: { borderRadius: 30, padding: 18, gap: 16 } });

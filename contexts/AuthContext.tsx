@@ -1,3 +1,5 @@
+import { forgetCircles } from '../hooks/useCircles';
+import { forgetDirects } from '../hooks/useDirects';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { API_URL } from '../constants/server';
@@ -90,6 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     await syncPushToken(null).catch(() => {}); // stop alerts on this phone
     await removeAuthToken();
+    forgetCircles(); forgetDirects();
     setUser(null);
   }, []);
 

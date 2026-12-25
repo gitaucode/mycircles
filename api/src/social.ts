@@ -17,7 +17,8 @@ async function person(row: FaceRow, origin: string, env: Env) {
     face: { initials: row.initials, gradientIndex: row.gradient, avatarId: row.avatar_id ?? undefined, photoUri: row.photo_id ? await mediaUrl(row.photo_id, origin, env) : undefined },
   };
 }
-const MINE = '(SELECT circle_id FROM circle_members WHERE user_id = ?1)';
+// Your circles. Private chats are kept like circles too, and must never turn up here.
+const MINE = '(SELECT cm.circle_id FROM circle_members cm JOIN circles mc ON mc.id = cm.circle_id AND mc.direct IS NULL WHERE cm.user_id = ?1)';
 const unblocked = (who: string) => `NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = ?1 AND b.blocked_id = ${who})`;
 
 // ─── Stories ──────────────────────────────────────────────────────────────────
@@ -73,7 +74,7 @@ async function addStory(request: Request, userId: string, env: Env, ctx: Executi
   const circles = Array.isArray(body.circleIds) ? [...new Set(body.circleIds.filter((id) => typeof id === 'string'))] : [];
   if (!circles.length) return badRequest('Choose a circle to share it with');
   if (circles.length > 50) return badRequest('That is too many circles at once');
-  const mine = await env.DB.prepare('SELECT COUNT(*) AS n FROM circle_members WHERE user_id = ?1 AND circle_id IN (SELECT value FROM json_each(?2))')
+  const mine = await env.DB.prepare(`SELECT COUNT(*) AS n FROM json_each(?2) WHERE value IN ${MINE}`)
     .bind(userId, JSON.stringify(circles)).first<{ n: number }>();
   if (mine?.n !== circles.length) return notFound();
   const live = await env.DB.prepare('SELECT COUNT(*) AS n FROM stories WHERE user_id = ? AND expires_at > ?').bind(userId, new Date().toISOString()).first<{ n: number }>();
@@ -359,7 +360,7 @@ async function playlists(circleIds: string[], userId: string, env: Env): Promise
 const leading = (list: Track[]) => list.reduce<Track | null>((best, track) => (track.votes > (best?.votes ?? 0) ? track : best), null) ?? undefined;
 
 async function music(userId: string, env: Env): Promise<Response> {
-  const { results } = await env.DB.prepare('SELECT circle_id AS id FROM circle_members WHERE user_id = ? LIMIT 100').bind(userId).all<{ id: string }>();
+  const { results } = await env.DB.prepare(`SELECT id FROM circles WHERE id IN ${MINE} LIMIT 100`).bind(userId).all<{ id: string }>();
   const lists = await playlists(results.map((r) => r.id), userId, env);
   return json([...lists].filter(([, list]) => list.length).sort((a, b) => (a[1][0].at < b[1][0].at ? 1 : -1))
     .map(([circleId, list]) => ({ circleId, count: list.length, thumbs: list.flatMap((t) => t.thumb ?? []).slice(0, 4), latest: list[0], top: leading(list) })));
@@ -443,9 +444,9 @@ async function you(userId: string, origin: string, env: Env): Promise<Response> 
        JOIN plans p2 ON p2.id = q.id JOIN circles c ON c.id = q.circle_id ORDER BY q.starts_at LIMIT 6`
     ).bind(userId, now).all<MomentPlan & { circle_name: string; location: string; song: number }>(),
     env.DB.prepare(
-      `SELECT (SELECT COUNT(*) FROM circle_members WHERE user_id = ?1) AS circles,
+      `SELECT (SELECT COUNT(*) FROM circles WHERE id IN ${MINE}) AS circles,
          (SELECT COUNT(*) FROM (${PLAN_WITH_COUNTS} WHERE p.starts_at <= ?2 AND EXISTS (SELECT 1 FROM plan_members x WHERE x.plan_id = p.id AND x.user_id = ?1)) WHERE going >= needed) AS plans,
-         (SELECT COUNT(*) FROM moment_photos WHERE user_id = ?1) + (SELECT COUNT(*) FROM messages WHERE sender_id = ?1 AND type = 'memory' AND deleted_at IS NULL)
+         (SELECT COUNT(*) FROM moment_photos WHERE user_id = ?1) + (SELECT COUNT(*) FROM messages WHERE sender_id = ?1 AND type = 'memory' AND deleted_at IS NULL AND circle_id IN ${MINE})
            + (SELECT COUNT(*) FROM posts WHERE user_id = ?1 AND media_id IS NOT NULL) AS photos`
     ).bind(userId, now).first<{ circles: number; plans: number; photos: number }>(),
     yourPosts(userId, '~', origin, env),

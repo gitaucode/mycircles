@@ -1,5 +1,5 @@
-import React, { ReactNode, useState } from 'react';
-import {
+import React, { ReactNode, useEffect, useRef, useState } from 'react';
+import { BackHandler, Platform,
   ActivityIndicator, Image, KeyboardAvoidingView, Modal, Pressable, ScrollView,
   StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextProps, TextStyle, View, ViewStyle,
 } from 'react-native';
@@ -186,6 +186,18 @@ export function Confirm({ open, title, text, action, onYes, onNo, busy, safe }: 
       </View>
     </Modal>
   );
+}
+
+// Goes on top of a page while something small is open over it, so a tap anywhere else, a swipe or Android's back button closes that first.
+export function TapAway({ onClose, label = 'Close' }: { onClose: () => void; label?: string }) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { close.current(); return true; });
+    return () => back.remove();
+  }, []);
+  return <Pressable accessibilityLabel={label} style={StyleSheet.absoluteFill} onPress={onClose} onTouchMove={onClose} />;
 }
 
 export type Action = { label: string; icon: keyof typeof Ionicons.glyphMap; danger?: boolean; onPress: () => void };

@@ -8,7 +8,7 @@ const REASONS = ['Bullying or harassment', 'Hate or threats', 'Sexual content', 
 
 // Report and block, the same way wherever they appear. Render `safety` once on the screen.
 // With no circle it is about something public, and `userId` is a username.
-export function useSafety(circleId: string | null, onBlocked: (userId: string) => void) {
+export function useSafety(circleId: string | null, onBlocked: (userId: string) => void, direct = false) {
   const toast = useToast();
   const [reporting, setReporting] = useState<Target | null>(null);
   const [blocking, setBlocking] = useState<Target | null>(null);
@@ -44,7 +44,7 @@ export function useSafety(circleId: string | null, onBlocked: (userId: string) =
       <ActionMenu title="What is wrong?" onClose={() => setReporting(null)}
         actions={reporting && REASONS.map((reason) => ({ label: reason, icon: 'flag-outline' as const, onPress: () => report(reporting, reason) }))} />
       <Confirm open={Boolean(blocking)} title={`Block ${blocking?.name}?`} action="Block" onYes={block} onNo={() => setBlocking(null)}
-        text={circleId ? "You will stop seeing their messages in every circle, and they cannot invite you. They can still see yours in circles you share, so leave the circle if you do not want that." : 'You will not see each other’s public posts or comments, and they cannot invite you or ask to join your circles.'} />
+        text={direct ? 'Neither of you can message the other, and you will not see each other’s public posts. They are not told.' : circleId ? "You will stop seeing their messages in every circle, and they cannot invite you. They can still see yours in circles you share, so leave the circle if you do not want that." : 'You will not see each other’s public posts or comments, and they cannot invite you or ask to join your circles.'} />
     </>
   );
   return { actionsFor, safety };

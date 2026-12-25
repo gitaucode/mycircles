@@ -216,6 +216,8 @@ function extras() {
 }
 const shut = () => { $('sheet').hidden = true; $('input').blur(); typing = null; };
 $('sheetNo').onclick = shut;
+$('sheet').onclick = (e) => { if (e.target.id === 'sheet') $('sheetYes').click(); }; // tapping beside the words is done, like the button
+$('ask').onclick = (e) => { if (e.target.id === 'ask') e.currentTarget.hidden = true; };
 $('sheetYes').onclick = () => { const t = typing, text = $('input').value.split('\n').slice(0, t.lines).join('\n').trim(); shut(); t.save(text, t); change(); };
 $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && typing?.lines === 1) { e.preventDefault(); $('sheetYes').click(); } });
 function editField(key) {

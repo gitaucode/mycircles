@@ -7,7 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import CirclePicks from '../../components/CirclePicks';
 import EditButton from '../../components/EditButton';
 import { playableLink } from '../../components/LinkCard';
-import { Button, Confirm, Face, goBack, IconButton, T } from '../../components/ui';
+import { Button, Confirm, Face, goBack, IconButton, T, TapAway } from '../../components/ui';
 import { Font, Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { addPublicPost, ApiError, getLink, postMessage, uploadMedia } from '../../data/api';
@@ -105,6 +105,7 @@ export default function NewPost() {
           <View style={{ flex: 1 }} />
           <Button label="Post" busy={busy} disabled={!started || (!everyone && !to.length)} onPress={share} style={s.post} />
         </View>
+        <View style={{ flex: 1 }}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <Face face={user} size={44} />
@@ -125,6 +126,8 @@ export default function NewPost() {
             </View>
           ) : <Pressable accessible={false} style={{ flex: 1, minHeight: 80 }} onPress={() => box.current?.focus()} />}
         </ScrollView>
+        {choosing && <TapAway label="Close who sees it" onClose={() => setChoosing(false)} />}
+        </View>
         {choosing && (
           <ScrollView style={s.choices} contentContainerStyle={{ gap: 4, padding: 12 }} keyboardShouldPersistTaps="handled">
             {option('everyone', 'globe-outline', 'Everyone', 'Anyone on My Circles can see it, comment and share it')}

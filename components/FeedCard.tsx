@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Action, ActionMenu, Cover, Face, IconButton, T } from './ui';
@@ -33,36 +33,39 @@ function Actions({ item, me, onComment, onWatch, onShare }: { item: PostItem; me
   const toast = useToast();
   const start = tallyOf(item, me), replies = item.replies;
   const [list, setList] = useState(start);
-  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null); // where the choices float, while they are open
+  const row = useRef<View>(null);
+  const show = () => row.current?.measure((_x, _y, _w, height, left, top) => setAt({ left: left + 12, top: top > 130 ? top - 56 : top + height }));
   useEffect(() => { setList(start); }, [JSON.stringify(start)]);
   const mine = list.find((r) => r.mine)?.emoji;
   const total = list.reduce((sum, r) => sum + r.count, 0);
   const rest = list.map((r) => r.emoji).filter((e) => e !== (mine ?? HEART)).slice(0, 3);
   async function react(emoji: string) {
-    setOpen(false);
+    setAt(null);
     const next = mine === emoji ? null : emoji;
     try { setList(item.public ? (await reactToPublic(item.id, next)).tally : tallyOf({ ...item, ...(await reactTo(item.id, next)) }, me)); }
     catch (e: any) { toast.show(e?.message ?? 'Could not react. Try again.', 'error'); }
   }
   return (
     <View>
-      {open && (
-        <View style={s.picker}>
+      <Modal visible={Boolean(at)} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setAt(null)}>
+        <Pressable accessibilityLabel="Close reactions" style={StyleSheet.absoluteFill} onPress={() => setAt(null)} onTouchMove={() => setAt(null)} />
+        <View style={[s.picker, at]}>
           {QUICK.map((emoji) => (
             <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={`React ${emoji}`} onPress={() => react(emoji)} style={[s.emoji, mine === emoji && { backgroundColor: '#3A3742' }]}>
               <T style={{ fontSize: 25, lineHeight: 32 }}>{emoji}</T>
             </Pressable>
           ))}
         </View>
-      )}
-      <View style={s.actions}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${mine ? 'Unlike' : 'Like'}${total ? `, ${total}` : ''}`} accessibilityHint="Hold for more reactions" onPress={() => (open ? setOpen(false) : react(mine ?? HEART))} onLongPress={() => setOpen(true)} style={s.action}>
+      </Modal>
+      <View ref={row} collapsable={false} style={s.actions}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${mine ? 'Unlike' : 'Like'}${total ? `, ${total}` : ''}`} accessibilityHint="Hold for more reactions" onPress={() => react(mine ?? HEART)} onLongPress={show} style={s.action}>
           {mine && mine !== HEART ? <T style={{ fontSize: 22, lineHeight: 28 }}>{mine}</T> : <Ionicons name={mine ? 'heart' : 'heart-outline'} size={26} color={mine ? Ink.accent : Ink.text} />}
           {rest.length > 0 && <T style={{ fontSize: 15, lineHeight: 21, letterSpacing: -2 }}>{rest.join('')} </T>}
           {total > 0 && <T as="label" color={Ink.muted} style={{ fontSize: 14 }}>{total}</T>}
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={open ? 'Close reactions' : 'Choose a reaction'} onPress={() => setOpen(!open)} style={s.action}>
-          <Ionicons name={open ? 'happy' : 'happy-outline'} size={25} color={open ? Ink.accent : Ink.text} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Choose a reaction" onPress={show} style={s.action}>
+          <Ionicons name={at ? 'happy' : 'happy-outline'} size={25} color={at ? Ink.accent : Ink.text} />
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`Comment${replies ? `, ${replies}` : ''}`} onPress={onComment} style={s.action}>
           <Ionicons name="chatbubble-outline" size={23} color={Ink.text} />
@@ -166,7 +169,7 @@ const s = StyleSheet.create({
   words: { fontSize: 17, lineHeight: 24, paddingHorizontal: 16 },
   actions: { flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 6 },
   action: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 48, paddingHorizontal: 8 },
-  picker: { flexDirection: 'row', alignSelf: 'flex-start', marginLeft: 12, padding: 4, borderRadius: 28, backgroundColor: '#211F27' },
+  picker: { position: 'absolute', flexDirection: 'row', padding: 4, borderRadius: 28, backgroundColor: '#2C2A33' },
   emoji: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   play: { position: 'absolute', right: 16, bottom: 16, width: 56, height: 56, borderRadius: 28, backgroundColor: Ink.text, alignItems: 'center', justifyContent: 'center' },
 });

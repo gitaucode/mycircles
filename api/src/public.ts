@@ -180,7 +180,7 @@ async function personPage(name: string, before: string, userId: string, origin: 
   if (!them) return notFound();
   const { results: together } = await env.DB.prepare(
     // Never a circle where either of them goes by another name.
-    `SELECT c.name FROM circles c WHERE EXISTS (SELECT 1 FROM circle_members WHERE circle_id = c.id AND user_id = ?1) AND EXISTS (SELECT 1 FROM circle_members WHERE circle_id = c.id AND user_id = ?2)
+    `SELECT c.name FROM circles c WHERE c.direct IS NULL AND EXISTS (SELECT 1 FROM circle_members WHERE circle_id = c.id AND user_id = ?1) AND EXISTS (SELECT 1 FROM circle_members WHERE circle_id = c.id AND user_id = ?2)
        AND NOT EXISTS (SELECT 1 FROM circle_identities WHERE circle_id = c.id AND user_id = ?2) ORDER BY c.name LIMIT 5`
   ).bind(userId, them.id).all<{ name: string }>();
   return json({
@@ -297,7 +297,7 @@ async function openReports(origin: string, env: Env): Promise<Response> {
   return json(await Promise.all(results.map(async (r) => ({
     id: r.id, kind: r.kind, reason: r.reason, text: r.message_text ?? undefined, at: isoTime(r.created_at), against: r.against, hidden: Boolean(r.hidden), canRemove: Boolean(r.there), canBlur: Boolean(r.kind === 'post' && r.media_id && !r.sensitive),
     // What happens inside a circle is reported under the name used there, so it is not matched to an account here.
-    name: r.kind === 'message' ? 'someone in a private circle' : `${r.name} (${r.username})`, photoUri: r.media_id ? await mediaUrl(r.media_id, origin, env) : undefined,
+    name: r.kind === 'message' ? 'someone in a private chat or circle' : `${r.name} (${r.username})`, photoUri: r.media_id ? await mediaUrl(r.media_id, origin, env) : undefined,
   }))));
 }
 async function closeReport(request: Request, id: string, env: Env, ctx: ExecutionContext): Promise<Response> {

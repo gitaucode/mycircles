@@ -40,7 +40,7 @@ function Stories({ rings }: { rings: Ring[] }) {
   );
 }
 
-// Invites and people asking to join wait behind the bell. Plans have their own tab.
+// Invites and people asking to join wait behind the bell. Plans are on the Circles page.
 function Bell({ count }: { count: number }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `Invites, ${count} waiting for you` : 'Invites'} onPress={() => router.push('/happening')} style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>

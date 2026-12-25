@@ -11,6 +11,8 @@ function publish(circles: Circle[]) {
   listeners.forEach((listener) => listener(circles));
 }
 
+export const forgetCircles = () => publish([]); // when someone else logs in on this phone
+
 export function useCircles() {
   const [circles, setCircles] = useState<Circle[]>(cachedCircles);
   const [isLoading, setIsLoading] = useState(cachedCircles.length === 0);

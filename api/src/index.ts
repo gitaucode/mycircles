@@ -2,6 +2,7 @@
 
 import { publicRoutes, canShare } from './public';
 import { canEmail, changePassword, forgotPassword, resetPassword } from './password';
+import { directRoutes, hiddenCircle, mayWrite } from './direct';
 import { refuses } from './photos';
 import { CircleRoom } from './room';
 import { LinkInfo, lookUp } from './links';
@@ -381,6 +382,7 @@ async function listCircles(userId: string, origin: string, env: Env): Promise<Re
     LEFT JOIN circle_members cm ON cm.circle_id = c.id
     LEFT JOIN users u ON u.id = cm.user_id
     ${identity('cm.user_id', 'c.id')}
+    WHERE c.direct IS NULL
     GROUP BY c.id
     ORDER BY c.created_at ASC`
   ).bind(userId).all<CircleRow>();
@@ -862,6 +864,8 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
   if (body.type === 'text' && !body.text?.trim()) return badRequest('Text is required');
   if ((body.memoryCaption?.length ?? 0) > 500) return badRequest('Keep the caption under 500 characters');
   if ((body.text?.length ?? 0) > 4000) return badRequest('That message is too long');
+  const may = await mayWrite(circleId, userId, body.type, env);
+  if (may.stop) return may.stop;
   if (body.replyTo && !await env.DB.prepare('SELECT 1 FROM messages WHERE id = ? AND circle_id = ?').bind(body.replyTo, circleId).first())
     return badRequest('That message is not in this circle');
   if (body.sharedPost && (body.type !== 'text' || !await canShare(String(body.sharedPost), userId, env))) return json({ message: 'That post is not here any more' }, { status: 409 });
@@ -909,7 +913,8 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
     else if (body.type === 'memory') pushBody = 'Shared a photo';
     else if (body.type === 'voice') pushBody = 'Sent a voice note';
     
-    ctx.waitUntil(notifyCircleMembers(env, circleId, userId, `${senderName} in ${circleName}`, pushBody));
+    if (may.request) pushBody = `Wants to message you: ${pushBody}`;
+    ctx.waitUntil(notifyCircleMembers(env, circleId, userId, may.direct ? senderName : `${senderName} in ${circleName}`, pushBody));
   } catch (e) {
     console.warn(e);
   }
@@ -1337,6 +1342,10 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     if (method === 'GET'   && path === '/users/check-username') return userId ? await checkUsername(url, userId, env) : unauthorized();
 
     if (!userId) return unauthorized();
+
+    if (await hiddenCircle(path, env)) return notFound();
+    const direct = await directRoutes(request, path, userId, url.origin, env, ctx);
+    if (direct) return direct;
 
     // Invite join
     if (method === 'POST' && inviteMatch)                 return await joinByInvite(inviteMatch[1], userId, env);

@@ -487,3 +487,15 @@ export type Upcoming = { id: string; circleId: string; circleName: string; title
 export type You = { counts: { circles: number; plans: number; photos: number }; upcoming: Upcoming[]; posts: FeedPage; songs: (LinkInfo & { at: string; plan?: string })[] };
 export const getYou = () => request<You>('/you');
 export const getMyPosts = (before: string) => request<FeedPage>(`/you/posts?before=${encodeURIComponent(before)}`);
+
+// ─── Private chats ────────────────────────────────────────────────────────────
+// `asked`: you wrote first and they have not said yes. `asks`: they wrote to you. `gone`: their account was deleted.
+export type DirectState = 'open' | 'asked' | 'asks' | 'gone';
+// `person.id` is who they are inside this chat. No username means they are only known to you by a circle name.
+export type DirectThread = { id: string; state: DirectState; person: Person & { username?: string } };
+export type DirectChat = DirectThread & { at: string; unread: number; last: string };
+export const getDirects = () => request<{ chats: DirectChat[]; asks: DirectChat[] }>('/direct');
+export const getDirect = (id: string) => request<DirectThread>(`/direct/${id}`);
+export const getDirectPeople = () => request<(Person & { username: string })[]>('/direct/people');
+export const startDirect = (who: { username: string } | { circleId: string; userId: string }) => post<DirectThread>('/direct', who);
+export const answerDirect = (id: string, yes: boolean) => post<DirectThread>(`/direct/${id}/${yes ? 'accept' : 'decline'}`, {});

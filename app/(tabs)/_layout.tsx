@@ -6,13 +6,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { Action, ActionMenu, Face, T } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCircles } from '../../hooks/useCircles';
+import { useDirectsInBackground, useDirects } from '../../hooks/useDirects';
 import { startPost } from '../../lib/startPhoto';
 import { useWaiting } from '../../lib/waiting';
 import { Ink } from '../../constants/theme';
 
 const TABS = [
-  { name: 'home', label: 'Feed', icon: 'albums' }, { name: 'circles', label: 'Chats', icon: 'chatbubble' },
-  { name: 'plans', label: 'Plans', icon: 'calendar' }, { name: 'profile', label: 'You', icon: 'person' },
+  { name: 'home', label: 'Feed', icon: 'albums' }, { name: 'circles', label: 'Circles', icon: 'people' },
+  { name: 'chats', label: 'Chats', icon: 'chatbubble' }, { name: 'profile', label: 'You', icon: 'person' },
 ] as const;
 
 function TabBar({ state, navigation }: any) {
@@ -21,8 +22,14 @@ function TabBar({ state, navigation }: any) {
   const { circles } = useCircles();
   const [adding, setAdding] = useState(false);
   const waiting = useWaiting();
+  const { directs } = useDirects();
   const unread = circles.reduce((sum, c) => sum + (c.unreadCount ?? 0), 0);
-  // Only things you share. Starting and finding circles lives in Chats.
+  const letters = directs ? directs.chats.reduce((sum, c) => sum + c.unread, 0) + directs.asks.length : 0;
+  const news: Record<string, string> = {
+    circles: [unread && `${unread} new`, waiting && `${waiting} waiting for you`].filter(Boolean).join(', '),
+    chats: letters ? `${letters} new` : '',
+  };
+  // Only things you share. Starting and finding circles lives in Circles.
   const actions: Action[] = [
     { label: 'New post', icon: 'create-outline', onPress: () => startPost() },
     { label: 'Add to a story', icon: 'aperture-outline', onPress: () => router.push('/modal/new-story') },
@@ -34,7 +41,7 @@ function TabBar({ state, navigation }: any) {
   const tab = (t: (typeof TABS)[number]) => {
     const index = state.routes.findIndex((r: any) => r.name === t.name), on = state.index === index;
     return (
-      <Pressable key={t.name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${t.label}${t.name === 'circles' && unread ? `, ${unread} new` : t.name === 'plans' && waiting ? `, ${waiting} waiting for you` : ''}`}
+      <Pressable key={t.name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${t.label}${news[t.name] ? `, ${news[t.name]}` : ''}`}
         onPress={() => {
           const event = navigation.emit({ type: 'tabPress', target: state.routes[index].key, canPreventDefault: true });
           if (!on && !event.defaultPrevented) navigation.navigate(t.name);
@@ -42,7 +49,7 @@ function TabBar({ state, navigation }: any) {
         {t.name === 'profile' ? <View style={[s.me, on && { borderColor: Ink.text }]}><Face face={user} size={24} /></View>
           : <Ionicons name={on ? t.icon : (`${t.icon}-outline` as any)} size={24} color={on ? Ink.text : Ink.muted} />}
         <T as="small" color={on ? Ink.text : Ink.muted} style={{ fontSize: 12, lineHeight: 15 }}>{t.label}</T>
-        {((t.name === 'circles' && unread > 0) || (t.name === 'plans' && waiting > 0)) && <View style={s.dot} />}
+        {Boolean(news[t.name]) && <View style={s.dot} />}
       </Pressable>
     );
   };
@@ -62,6 +69,7 @@ function TabBar({ state, navigation }: any) {
 
 export default function TabsLayout() {
   const { isAuthenticated, isLoading } = useAuth();
+  useDirectsInBackground(isAuthenticated);
   useEffect(() => {
     if (!isLoading && !isAuthenticated) router.replace('/login');
   }, [isAuthenticated, isLoading]);

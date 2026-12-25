@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { ActiveMoment, Home } from '../data/api';
 
-// How many plans want something from you, for the dot on the Plans tab.
+// How many plans want something from you, for the dot on the Circles tab.
 let count = 0;
 const heard = new Set<() => void>();
 export function setWaiting(home: Pick<Home, 'free' | 'plans'>, cameras: ActiveMoment[]) {

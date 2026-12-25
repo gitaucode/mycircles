@@ -52,7 +52,7 @@ export default function YouScreen() {
   const empty = {
     Posts: { text: 'Photos, videos, songs and words you share show up here.', label: 'Post something', go: () => startPost() },
     Moments: { text: 'Go to a plan with your people. The photos everyone took stay here afterwards.', label: 'Start a plan', go: () => router.push('/modal/new-plan') },
-    Songs: { text: 'Songs you share in a chat or pick for a plan land here.', label: 'Open your chats', go: () => router.push('/(tabs)/circles') },
+    Songs: { text: 'Songs you share in a chat or pick for a plan land here.', label: 'Open your circles', go: () => router.push('/(tabs)/circles') },
   }[tab];
   const counts = you ? [[you.counts.circles, you.counts.circles === 1 ? 'circle' : 'circles'], [you.counts.plans, you.counts.plans === 1 ? 'plan joined' : 'plans joined'], [you.counts.photos, you.counts.photos === 1 ? 'photo shared' : 'photos shared']] as const : [];
 

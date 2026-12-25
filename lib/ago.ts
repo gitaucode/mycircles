@@ -15,3 +15,15 @@ export function soon(iso: string): string {
   if (days === 0) return `${date.getHours() >= 17 ? 'Tonight' : 'Today'}, ${time}`;
   return `${days === 1 ? 'Tomorrow' : date.toLocaleDateString([], { weekday: 'long' })}, ${time}`;
 }
+
+// For lists of chats: the time today, then the day.
+export function listTime(iso?: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86400000);
+  if (days <= 0) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (days === 1) return 'Yesterday';
+  return date.toLocaleDateString([], days < 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' });
+}
+// A link says nothing in a one-line preview, so it says what kind it is.
+export const plainLinks = (text: string) => text.replace(/https?:\/\/(\S+)/g, (_, at) => (/tiktok/.test(at) ? 'a TikTok' : /spotify|music\./.test(at) ? 'a song' : /youtu/.test(at) ? 'a video' : 'a link'));

@@ -6,9 +6,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import { Action, ActionMenu, Backdrop, Button, Confirm, Cover, glass, Face, Field, goBack, IconButton, T } from '../../../components/ui';
-import { Ink } from '../../../constants/theme';
+import { Font, Ink } from '../../../constants/theme';
 import {
-  addCircleMember, AuthUser, Member, removeMember, CircleDetails, deleteCircle, getCircleDetails,
+  addCircleMember, AuthUser, Member, removeMember, CircleDetails, deleteCircle, getCircleDetails, getHome, Home,
   inviteLinkFor, setCircleCover, searchUsers, setListing, setModerator,
 } from '../../../data/api';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -17,8 +17,11 @@ import { startPost } from '../../../lib/startPhoto';
 import { useCircles } from '../../../hooks/useCircles';
 import Pull from '../../../components/Pull';
 import JoinAsks from '../../../components/JoinAsks';
+import RightNow from '../../../components/RightNow';
 import Plans from '../../../components/Plans';
 import Toggle from '../../../components/Toggle';
+import { useMessagePerson } from '../../../hooks/useDirects';
+import { plainLinks } from '../../../lib/ago';
 import { useSafety } from '../../../hooks/useSafety';
 import { useToast } from '../../../providers/ToastProvider';
 
@@ -44,7 +47,9 @@ export default function CircleScreen() {
   const [removing, setRemoving] = useState<Member | null>(null);
   const [promoting, setPromoting] = useState<Member | null>(null);
   const { actionsFor, safety } = useSafety(id, refresh);
+  const { message } = useMessagePerson();
   const menu: Action[] | null = about && [
+    { label: 'Message', icon: 'chatbubble-outline', onPress: () => message({ circleId: id, userId: about.id }) },
     ...actionsFor({ userId: about.id, name: about.name.split(' ')[0] }),
     ...(details?.isOwner ? [{ label: about.isModerator ? 'Stop being a moderator' : 'Make a moderator', icon: about.isModerator ? 'shield-outline' as const : 'shield-checkmark-outline' as const, onPress: () => (about.isModerator ? promote(about, false) : setPromoting(about)) }] : []),
     ...(details?.isOwner || (details?.canModerate && !about.isOwner && !about.isModerator) ? [{ label: 'Remove from circle', icon: 'person-remove-outline' as const, danger: true, onPress: () => setRemoving(about) }] : []),
@@ -77,7 +82,10 @@ export default function CircleScreen() {
     return getCircleDetails(id).then((d) => { setDetails(d); return true; }).catch(() => { setFailed(true); return false; });
   }, [id]);
   const [tick, setTick] = useState(0);
-  useFocusEffect(useCallback(() => { load(); }, [load])); // also after changing your profile here
+  const [free, setFree] = useState<Home | null>(null); // who said they are free, here
+  const loadFree = useCallback(() => getHome().then((h) => setFree({ ...h, free: h.free.filter((f) => f.circleId === id), plans: [] })).catch(() => {}), [id]);
+  const unread = circle?.unreadCount ?? 0;
+  useFocusEffect(useCallback(() => { load(); loadFree(); }, [load, loadFree])); // also after changing your profile here
 
   async function changeCover() {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [4, 5], quality: 0.8 });
@@ -121,7 +129,7 @@ export default function CircleScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
       <Backdrop circle={circle} dim={0.6} />
-      <Pull under onRefresh={() => { setTick((n) => n + 1); refresh(); return load(); }}>
+      <Pull under onRefresh={() => { setTick((n) => n + 1); refresh(); loadFree(); return load(); }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
         <View style={{ height: Math.min(460, height * 0.52) }}>
           <Cover circle={circle} />
@@ -131,7 +139,6 @@ export default function CircleScreen() {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <IconButton icon={painting ? 'hourglass-outline' : 'camera-outline'} label="Change cover photo" size={21} back="rgba(10,8,14,0.45)" disabled={painting} onPress={changeCover} />
               <IconButton icon="musical-notes-outline" label="Playlist" size={20} back="rgba(10,8,14,0.45)" onPress={() => router.push(`/music/${id}`)} />
-              <IconButton icon="chatbubble-outline" label="Open chat" size={20} back="rgba(10,8,14,0.45)" onPress={() => router.replace(`/circle/${id}/chat`)} />
             </View>
           </View>
           <View style={s.heroWords}>
@@ -139,6 +146,14 @@ export default function CircleScreen() {
             <T color={Ink.soft}>{circle ? `${circle.memberCount} ${circle.memberCount === 1 ? 'person' : 'people'}` : ''}</T>
           </View>
         </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Chat${unread ? `, ${unread} new` : ''}`} onPress={() => router.push(`/circle/${id}/chat`)} style={({ pressed }) => [s.chat, pressed && { opacity: 0.85 }]}>
+          <View style={s.bubble}><Ionicons name="chatbubble" size={21} color={Ink.white} /></View>
+          <View style={{ flex: 1 }}>
+            <T as="label" style={{ fontSize: 17 }}>Chat</T>
+            <T numberOfLines={1} color={unread ? Ink.text : Ink.soft} style={{ fontSize: 15, lineHeight: 20 }}>{circle?.lastMessage ? plainLinks(circle.lastMessage) : 'Say the first word'}</T>
+          </View>
+          {unread ? <View style={s.count}><T style={{ fontSize: 13, lineHeight: 17, fontFamily: Font.strong }}>{unread > 99 ? '99+' : unread}</T></View> : <Ionicons name="chevron-forward" size={20} color={Ink.soft} />}
+        </Pressable>
         <View style={[s.tabs, glass]}>
           {['Plans', 'Moments', 'People'].map((name) => (
             <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected: tab === name }} onPress={() => setTab(name)}
@@ -149,6 +164,7 @@ export default function CircleScreen() {
         </View>
         <View style={s.body}>
           {tab === 'Moments' && <Button label="Take a group photo" icon="camera-outline" onPress={groupPhoto} />}
+          {tab === 'Plans' && free && <RightNow here home={free} coming={[]} cameras={[]} onChange={() => { setTick((n) => n + 1); return loadFree(); }} />}
           {tab !== 'People' ? <Plans id={id} view={tab === 'Moments' ? 'moments' : 'plans'} isOwner={owner} reload={tick} askSong={song} startAdding={Boolean(adding)} /> : (
             <>
               {me && (
@@ -292,6 +308,9 @@ function Invite({ id, name, token, memberIds }: { id: string; name: string; toke
 const s = StyleSheet.create({
   heroBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 14 },
   heroWords: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', gap: 4, paddingHorizontal: 24, paddingBottom: 20 },
+  chat: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 68, marginHorizontal: 16, marginTop: 10, marginBottom: 14, padding: 10, paddingRight: 16, borderRadius: 34, backgroundColor: 'rgba(46,42,54,0.82)' },
+  bubble: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: Ink.text },
+  count: { minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: Ink.accent },
   tabs: { flexDirection: 'row', alignSelf: 'center', borderRadius: 27, padding: 4 },
   tab: { minHeight: 44, minWidth: 104, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   body: { padding: 16, gap: 14, width: '100%', maxWidth: 600, alignSelf: 'center' },

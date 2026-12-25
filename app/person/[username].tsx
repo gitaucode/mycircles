@@ -7,6 +7,7 @@ import { ActionMenu, Button, Face, goBack, IconButton, T } from '../../component
 import { Ink } from '../../constants/theme';
 import { addCircleMember, ApiError, getPerson, PublicPost } from '../../data/api';
 import { useCircles } from '../../hooks/useCircles';
+import { useMessagePerson } from '../../hooks/useDirects';
 import { useSafety } from '../../hooks/useSafety';
 import { useToast } from '../../providers/ToastProvider';
 
@@ -17,6 +18,7 @@ export default function PersonScreen() {
   const { username } = useLocalSearchParams<{ username: string }>();
   const { circles } = useCircles();
   const toast = useToast();
+  const { message, busy } = useMessagePerson();
   const [page, setPage] = useState<Page | null>(null);
   const [posts, setPosts] = useState<PublicPost[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -64,7 +66,12 @@ export default function PersonScreen() {
                 {page.together.length > 0 && <T as="small" style={{ textAlign: 'center', marginTop: 6 }}>You are both in {page.together.join(', ')}</T>}
               </View>
               {page.mine ? <T as="small" color={Ink.muted} style={{ textAlign: 'center' }}>This is what everyone can see about you.</T>
-                : circles.length > 0 && <Button label="Invite to a circle" icon="person-add-outline" onPress={() => setInviting(true)} />}
+                : (
+                  <View style={{ flexDirection: 'row', gap: 10, alignSelf: 'stretch', justifyContent: 'center' }}>
+                    <Button label="Message" icon="chatbubble-outline" busy={busy} onPress={() => message({ username: person.username })} style={{ flex: 1, maxWidth: 220 }} />
+                    {circles.length > 0 && <Button label="Invite" icon="person-add-outline" kind="quiet" onPress={() => setInviting(true)} style={{ flex: 1, maxWidth: 220 }} />}
+                  </View>
+                )}
             </View>
           }
           ListEmptyComponent={<T color={Ink.muted} style={{ textAlign: 'center', padding: 20 }}>{page.mine ? 'You have' : `${first} has`} not posted anything for everyone yet.</T>} />

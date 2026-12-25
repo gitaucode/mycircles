@@ -1,17 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
-import { Action, ActionMenu, Backdrop, Button, Cluster, glass, Face, goBack, IconButton, T } from '../../../components/ui';
+import { Action, ActionMenu, Backdrop, Button, Cluster, glass, Face, goBack, IconButton, T, TapAway } from '../../../components/ui';
 import SharedPost, { SHARED } from '../../../components/SharedPost';
 import LinkCard, { openLink, playableLink, trimLink } from '../../../components/LinkCard';
 import VoiceNote, { clock } from '../../../components/VoiceNote';
 import { Font, Ink } from '../../../constants/theme';
 import { useAuth } from '../../../contexts/AuthContext';
-import { AuthUser, getCircleDetails, uploadMedia } from '../../../data/api';
+import { answerDirect, ApiError, AuthUser, DirectThread, getCircleDetails, getDirect, uploadMedia } from '../../../data/api';
+import { useDirects } from '../../../hooks/useDirects';
 import { useCircles } from '../../../hooks/useCircles';
 import { ChatMessage, useMessages } from '../../../hooks/useMessages';
 import { useSafety } from '../../../hooks/useSafety';
@@ -60,7 +61,8 @@ function Words({ text, color }: { text: string; color: string }) {
   );
 }
 
-function Bubble({ m, own, me, onHold, onPhoto, onReact }: { m: Row; own: boolean; me?: string; onHold?: () => void; onPhoto: (url: string) => void; onReact: (emoji: string | null) => void }) {
+function Bubble({ m, own, me, alone, onHold, onPhoto, onReact }: { m: Row; own: boolean; me?: string; alone?: boolean; // only two people here, so no names or faces
+  onHold?: () => void; onPhoto: (url: string) => void; onReact: (emoji: string | null) => void }) {
   const [showTime, setShowTime] = useState(false);
   const front = own ? Ink.white : Ink.text;
   if (m.type === 'moment') {
@@ -117,11 +119,11 @@ function Bubble({ m, own, me, onHold, onPhoto, onReact }: { m: Row; own: boolean
     <View>
       {m.day && <T as="small" color={Ink.soft} style={s.day}>{m.day}</T>}
       <View style={[s.line, own && { justifyContent: 'flex-end' }, { marginTop: m.starts ? 14 : 3 }]}>
-        {!own && <View style={{ width: 30 }}>{m.ends && (
+        {!own && !alone && <View style={{ width: 30 }}>{m.ends && (
           <Face size={30} face={{ initials: m.senderInitials, gradientIndex: m.senderGradient, avatarId: m.senderAvatarId, photoUri: m.senderPhotoUri }} />
         )}</View>}
         <View style={{ maxWidth: '76%', alignItems: own ? 'flex-end' : 'flex-start', gap: 4 }}>
-          {!own && m.starts && <T as="small" color={Ink.soft} style={{ fontSize: 13, marginLeft: 14 }}>{m.senderName.split(' ')[0]}</T>}
+          {!own && !alone && m.starts && <T as="small" color={Ink.soft} style={{ fontSize: 13, marginLeft: 14 }}>{m.senderName.split(' ')[0]}</T>}
           {content}
           {m.reactions.length > 0 && (
             <View style={[s.reactions, own && { justifyContent: 'flex-end' }]}>
@@ -150,9 +152,30 @@ export default function ChatScreen() {
   const { circles } = useCircles();
   const { messages, isLoading, error, sendMessage, removeMessage, hideSender, typing, sayTyping, react } = useMessages(id);
   const toast = useToast();
-  const { actionsFor, safety } = useSafety(id, hideSender);
   const insets = useSafeAreaInsets();
   const circle = circles.find((c) => c.id === id);
+  // The same screen for a circle's chat and a private one. `thread` is set when it is private.
+  const { directs, refresh: refreshDirects } = useDirects();
+  const [thread, setThread] = useState<DirectThread | null>(() => [...(directs?.chats ?? []), ...(directs?.asks ?? [])].find((c) => c.id === id) ?? null);
+  const inCircle = Boolean(circle);
+  const look = useCallback(() => getDirect(id).then(setThread).catch(() => {}), [id]);
+  useEffect(() => { if (!inCircle) look(); }, [inCircle, look, messages.length]);
+  const waiting = thread?.state === 'asked';
+  useEffect(() => { // they may say yes while you are here
+    if (!waiting) return;
+    const timer = setInterval(look, 8000);
+    return () => clearInterval(timer);
+  }, [waiting, look]);
+  const person = thread?.person, first = person?.name.split(' ')[0] ?? '';
+  const { actionsFor, safety } = useSafety(id, (userId) => { hideSender(userId); if (thread) { refreshDirects(); goBack(); } }, Boolean(thread));
+  const [more, setMore] = useState(false);
+  const [answering, setAnswering] = useState(false);
+  async function answer(yes: boolean) {
+    setAnswering(true);
+    try { const now = await answerDirect(id, yes); await refreshDirects(); if (yes) setThread(now); else goBack(); }
+    catch (e: any) { toast.show(e?.message ?? 'That did not work. Try again.', 'error'); }
+    finally { setAnswering(false); }
+  }
   const rows = useMemo(() => group(messages).reverse(), [messages]);
 
   const [text, setText] = useState('');
@@ -168,7 +191,7 @@ export default function ChatScreen() {
     if (target) { answered.current = true; setReplying(target); setTimeout(() => input.current?.focus(), 300); }
   }, [reply, messages]);
   const [people, setPeople] = useState<AuthUser[]>([]);
-  useEffect(() => { getCircleDetails(id).then((c) => setPeople(c.members)).catch(() => {}); }, [id]);
+  useEffect(() => { if (inCircle) getCircleDetails(id).then((c) => setPeople(c.members)).catch(() => {}); }, [id, inCircle]);
   const typers = typing.map((uid) => people.find((p) => p.id === uid)?.name.split(' ')[0]).filter(Boolean);
   const [photo, setPhoto] = useState<string | null>(null);
 
@@ -191,10 +214,10 @@ export default function ChatScreen() {
     setSending(true);
     try {
       await sendMessage(words, 'text', undefined, undefined, undefined, answering?.id);
-    } catch {
+    } catch (e: any) {
       setText((now) => now || words); // give the words back
       setReplying(answering);
-      toast.show('Not sent. Check your connection and try again.', 'error');
+      toast.show(e instanceof ApiError && e.status < 500 ? e.message : 'Not sent. Check your connection and try again.', 'error');
     } finally {
       setSending(false);
     }
@@ -266,21 +289,36 @@ export default function ChatScreen() {
   const count = `${circle?.memberCount ?? ''} ${circle?.memberCount === 1 ? 'person' : 'people'}`;
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: Ink.white }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <Backdrop circle={circle ?? {}} dim={0.42} />
+      {circle && <Backdrop circle={circle} dim={0.42} />}
       <View style={[s.head, { paddingTop: insets.top + 6 }]}>
         <IconButton icon="chevron-back" label="Back" back={Ink.glass} size={22} onPress={goBack} />
-        <Pressable accessibilityRole="button" accessibilityLabel={`${circle?.name ?? 'Circle'}, plans and people`} onPress={() => router.push(`/circle/${id}/detail`)} style={s.title}>
+        {person ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={person.username ? `${person.name}, see their page` : person.name} disabled={!person.username} onPress={() => router.push(`/person/${encodeURIComponent(person.username!.replace(/^@/, ''))}`)} style={s.title}>
+            <Face face={person.face} size={44} />
+            <View style={{ flex: 1 }}>
+              <T as="label" numberOfLines={1} style={{ fontSize: 17 }}>{person.name}</T>
+              {typing.length || person.username ? <T as="small" color={Ink.soft} numberOfLines={1} style={{ fontSize: 13 }}>{typing.length ? 'typing…' : person.username}</T> : null}
+            </View>
+          </Pressable>
+        ) : !circle ? <View style={s.title} /> : <Pressable accessibilityRole="button" accessibilityLabel={`${circle.name}, plans and people`} onPress={() => router.dismissTo(`/circle/${id}/detail`)} style={s.title}>
           <Cluster faces={circle?.faces} size={44} edge="rgba(255,255,255,0.85)" />
           <View style={{ flex: 1 }}>
             <T as="label" numberOfLines={1} style={{ fontSize: 17 }}>{circle?.name ?? ''}</T>
             <T as="small" color={Ink.soft} style={{ fontSize: 13 }}>{typers.length ? `${typers.slice(0, 2).join(' and ')} ${typers.length === 1 ? 'is' : 'are'} typing…` : circle ? count : ''}</T>
           </View>
-        </Pressable>
-        <IconButton icon="calendar-outline" label="Plans" back={Ink.glass} size={21} onPress={() => router.push(`/circle/${id}/detail`)} />
+        </Pressable>}
+        {circle ? <IconButton icon="calendar-outline" label="Plans" back={Ink.glass} size={21} onPress={() => router.dismissTo(`/circle/${id}/detail`)} />
+          : thread && thread.state !== 'gone' ? <IconButton icon="ellipsis-vertical" label={`More about ${first}`} size={20} onPress={() => setMore(true)} /> : null}
       </View>
 
       <View style={{ flex: 1 }}>
-        {isLoading ? <ActivityIndicator color={Ink.text} style={{ flex: 1 }} /> : rows.length === 0 ? (
+        {isLoading || (!error && !circle && !thread) ? <ActivityIndicator color={Ink.text} style={{ flex: 1 }} /> : person && !error && rows.length === 0 ? (
+          <View style={s.empty}>
+            <Face face={person.face} size={96} />
+            <T as="heading" style={{ textAlign: 'center', marginTop: 8 }}>{person.name}</T>
+            <T color={Ink.soft} style={{ textAlign: 'center' }}>{waiting ? `You don't share a circle yet, so you can send one message. ${first} decides if you chat.` : `Only you and ${first} can see what you write here.`}</T>
+          </View>
+        ) : rows.length === 0 ? (
           <View style={s.empty}>
             <T as="heading" style={{ textAlign: 'center' }}>{error ? 'Not connected' : circle?.memberCount === 1 ? "It's just you in here" : 'Say the first word'}</T>
             <T style={{ textAlign: 'center' }}>{error ?? (circle?.memberCount === 1 ? 'Invite your people, then get the conversation going.' : `Everyone in ${circle?.name ?? 'this circle'} will see it.`)}</T>
@@ -288,13 +326,25 @@ export default function ChatScreen() {
           </View>
         ) : (
           <FlatList inverted data={rows} keyExtractor={(m) => m.id} contentContainerStyle={s.list} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-            renderItem={({ item }) => <Bubble m={item} own={item.senderId === user?.id} me={user?.id} onReact={(emoji) => reactHeld(item, emoji)} onPhoto={setPhoto}
+            renderItem={({ item }) => <Bubble m={item} own={item.senderId === user?.id} me={user?.id} alone={Boolean(thread)} onReact={(emoji) => reactHeld(item, emoji)} onPhoto={setPhoto}
               onHold={item.type !== 'deleted' && item.type !== 'moment' ? () => setHeld(item) : undefined} />} />
         )}
+        {emoji && <TapAway label="Close emoji" onClose={() => setEmoji(false)} />}
       </View>
 
       <View style={[s.dock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-        {recording ? (
+        {thread?.state === 'gone' || (waiting && messages.length > 0) ? (
+          <T color={Ink.soft} style={s.note}>{waiting ? `Sent. You can keep chatting when ${first} accepts.` : 'This account was deleted.'}</T>
+        ) : thread?.state === 'asks' ? (
+          <View style={s.ask}>
+            <T as="label" style={{ textAlign: 'center' }}>{person!.name} wants to chat with you</T>
+            <T as="small" color={Ink.soft} style={{ textAlign: 'center' }}>If you choose Not now, they are not told.</T>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+              <Button label="Not now" kind="glass" disabled={answering} onPress={() => answer(false)} style={{ flex: 1 }} />
+              <Button label="Accept" busy={answering} onPress={() => answer(true)} style={{ flex: 1 }} />
+            </View>
+          </View>
+        ) : recording ? (
           <View style={[s.tools, { alignItems: 'center', paddingLeft: 10 }]}>
             <IconButton icon="trash-outline" label="Discard voice note" color={Ink.danger} onPress={() => stopRecording(false)} />
             <T as="label" style={{ flex: 1 }}>Recording {clock(recordedMs ?? 0)}</T>
@@ -317,7 +367,7 @@ export default function ChatScreen() {
               </ScrollView>
             )}
             <View style={s.tools}>
-              <IconButton icon="image-outline" label="Send a photo" onPress={sendPhoto} disabled={sending} />
+              {!waiting && <IconButton icon="image-outline" label="Send a photo" onPress={sendPhoto} disabled={sending} />}
               <View style={[s.box, glass]}>
                 <TextInput cursorColor={Ink.accent} selectionColor="#FF5A3C66" ref={input} accessibilityLabel="Message" value={text} onChangeText={(next) => { setText(next); if (next) sayTyping(); }} multiline placeholder="Message" placeholderTextColor={Ink.soft}
                   style={s.input}
@@ -327,7 +377,7 @@ export default function ChatScreen() {
                 <IconButton icon={emoji ? 'close-outline' : 'happy-outline'} label={emoji ? 'Hide emoji' : 'Emoji'} size={22} onPress={() => setEmoji(!emoji)} />
               </View>
               {sending ? <View style={s.wait}><ActivityIndicator color={Ink.text} /></View>
-                : text.trim() ? <IconButton icon="arrow-up" label="Send" color={Ink.white} back={Ink.text} onPress={send} />
+                : text.trim() || waiting ? <IconButton icon="arrow-up" label="Send" color={Ink.white} back={Ink.text} onPress={send} />
                   : <IconButton icon="mic-outline" label="Record a voice note" onPress={startRecording} />}
             </View>
           </>
@@ -342,11 +392,13 @@ export default function ChatScreen() {
           })}
         </View>
       )} />
+      <ActionMenu title={person?.name ?? ''} actions={more && person ? actionsFor({ userId: person.id, name: first }) : null} onClose={() => setMore(false)} />
       {safety}
 
       <Modal visible={Boolean(photo)} transparent animationType="fade" onRequestClose={() => setPhoto(null)}>
         <View style={s.viewer}>
           {photo && <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="contain" />}
+          <Pressable accessibilityLabel="Tap to close" style={StyleSheet.absoluteFill} onPress={() => setPhoto(null)} />
           <View style={{ position: 'absolute', top: insets.top + 12, right: 12 }}><IconButton icon="close" label="Close photo" color={Ink.white} back="rgba(0,0,0,0.5)" onPress={() => setPhoto(null)} /></View>
         </View>
       </Modal>
@@ -376,6 +428,8 @@ const s = StyleSheet.create({
   box: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 23, paddingLeft: 17, paddingRight: 2, paddingVertical: 1 },
   input: { flex: 1, minHeight: 44, maxHeight: 130, paddingTop: 11, paddingBottom: 10, fontFamily: Font.regular, fontSize: 16, lineHeight: 22, color: Ink.text, ...(Platform.OS === 'web' ? { outlineStyle: 'none', fieldSizing: 'content' } as any : null) },
   emoji: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
+  note: { textAlign: 'center', paddingVertical: 14, paddingHorizontal: 20 },
+  ask: { gap: 4, padding: 14, width: '100%', maxWidth: 560, alignSelf: 'center' },
   wait: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   viewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.96)' },
 });

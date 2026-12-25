@@ -476,7 +476,6 @@ export const addStory = (input: {
   kind: StoryItem['kind']; circleIds: string[]; text?: string; mediaId?: string; tone?: number; needed?: number;
   date?: string; time?: string; startsAt?: string; opensAt?: string; revealsAt?: string;
 }) => post<{ id: string }>('/stories', input);
-export const getPlaylists = () => request<Playlist[]>('/music');
 export const getPlaylist = (circleId: string) => request<{ songs: Track[]; top?: Track; lastWeek?: Track }>(`/circles/${circleId}/music`);
 export const voteSong = (circleId: string, url: string | null) => post<{ ok: boolean }>(`/circles/${circleId}/vote`, { url });
 export const getWatch = () => request<WatchItem[]>('/watch');

@@ -10,31 +10,11 @@ import { SongRow } from '../../components/LinkCard';
 import Pull from '../../components/Pull';
 import { Font, Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
-import { FeedItem, getMyMoments, getMyPosts, getYou, PastMoment, Upcoming, You } from '../../data/api';
+import { FeedItem, getMyMoments, getMyPosts, getYou, PastMoment, You } from '../../data/api';
 import { useCircles } from '../../hooks/useCircles';
-import { soon } from '../../lib/ago';
 
 const TABS = ['Posts', 'Moments', 'Songs'] as const;
 type Row = { key: string; post?: FeedItem; moments?: PastMoment[]; song?: You['songs'][number] };
-
-// Your next plans, and the one thing each still needs from you.
-function Next({ plan }: { plan: Upcoming }) {
-  const open = plan.phase === 'open', short = plan.needed - plan.going;
-  const todo = open ? 'Add your photos' : short > 0 ? `${short} more and it's on` : !plan.hasSong ? 'Pick your song' : `${plan.going} going`;
-  const go = () => (open ? router.push(`/moment/${plan.id}`)
-    : router.push({ pathname: '/circle/[id]/detail', params: { id: plan.circleId, ...(!plan.hasSong && short <= 0 ? { song: plan.id } : {}) } }));
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${plan.title}, ${soon(plan.startsAt)}, ${todo}`} onPress={go} style={({ pressed }) => [s.next, pressed && { opacity: 0.8 }]}>
-      <T as="small" color={Ink.muted} numberOfLines={1}>{soon(plan.startsAt)}</T>
-      <T as="heading" numberOfLines={2} style={{ flex: 1 }}>{plan.title}</T>
-      <T as="small" color={Ink.muted} numberOfLines={1}>{plan.circleName}</T>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Ionicons name={open ? 'camera' : short > 0 ? 'people' : !plan.hasSong ? 'musical-notes' : 'checkmark-circle'} size={16} color={Ink.accent} />
-        <T as="label" numberOfLines={1} style={{ fontSize: 14, flex: 1 }}>{todo}</T>
-      </View>
-    </Pressable>
-  );
-}
 
 export default function YouScreen() {
   const { user } = useAuth();
@@ -71,7 +51,7 @@ export default function YouScreen() {
   const empty = {
     Posts: { text: 'Photos, videos, songs and words you share show up here.', label: 'Post something', go: () => router.push('/modal/new-post') },
     Moments: { text: 'Go to a plan with your people. The photos everyone took stay here afterwards.', label: 'Start a plan', go: () => router.push('/modal/new-plan') },
-    Songs: { text: 'Songs you share in a chat or pick for a plan land here.', label: 'See the playlists', go: () => router.push('/(tabs)/music') },
+    Songs: { text: 'Songs you share in a chat or pick for a plan land here.', label: 'Open your chats', go: () => router.push('/(tabs)/circles') },
   }[tab];
   const counts = you ? [[you.counts.circles, you.counts.circles === 1 ? 'circle' : 'circles'], [you.counts.plans, you.counts.plans === 1 ? 'plan joined' : 'plans joined'], [you.counts.photos, you.counts.photos === 1 ? 'photo shared' : 'photos shared']] as const : [];
 
@@ -122,17 +102,8 @@ export default function YouScreen() {
                 </View>
               )}
               <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16 }}>
-                <Button label="I'm free" icon="hand-left-outline" onPress={() => router.push('/modal/free')} style={{ flex: 1, minHeight: 46 }} />
                 <Button label="Edit profile" kind="quiet" onPress={() => router.push('/modal/edit-profile')} style={{ flex: 1, minHeight: 46 }} />
               </View>
-              {you && you.upcoming.length > 0 && (
-                <View style={{ gap: 11 }}>
-                  <T as="heading" style={{ paddingHorizontal: 16 }}>Coming up</T>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
-                    {you.upcoming.map((plan) => <Next key={plan.id} plan={plan} />)}
-                  </ScrollView>
-                </View>
-              )}
               {circles.length > 0 && (
                 <View style={{ gap: 11 }}>
                   <T as="heading" style={{ paddingHorizontal: 16 }}>Your circles</T>
@@ -173,7 +144,6 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16 },
   pencil: { position: 'absolute', right: -2, bottom: -2, width: 30, height: 30, borderRadius: 15, backgroundColor: Ink.accent, borderWidth: 3, borderColor: Ink.white, alignItems: 'center', justifyContent: 'center' },
   counts: { flexDirection: 'row', gap: 10, paddingHorizontal: 18 },
-  next: { width: 176, height: 148, borderRadius: 24, padding: 15, gap: 5, backgroundColor: '#1B1920' },
   circle: { width: 66, height: 66, borderRadius: 33, overflow: 'hidden' },
   tabs: { flexDirection: 'row', paddingHorizontal: 8 },
   tab: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: '#25232B' },

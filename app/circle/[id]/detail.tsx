@@ -118,6 +118,7 @@ export default function CircleScreen() {
             <IconButton icon="chevron-back" label="Back" size={22} back="rgba(10,8,14,0.45)" onPress={goBack} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <IconButton icon={painting ? 'hourglass-outline' : 'camera-outline'} label="Change cover photo" size={21} back="rgba(10,8,14,0.45)" disabled={painting} onPress={changeCover} />
+              <IconButton icon="musical-notes-outline" label="Playlist" size={20} back="rgba(10,8,14,0.45)" onPress={() => router.push(`/music/${id}`)} />
               <IconButton icon="chatbubble-outline" label="Open chat" size={20} back="rgba(10,8,14,0.45)" onPress={() => router.replace(`/circle/${id}/chat`)} />
             </View>
           </View>

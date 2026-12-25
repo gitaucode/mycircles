@@ -6,11 +6,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Action, ActionMenu, Face, T } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCircles } from '../../hooks/useCircles';
+import { useWaiting } from '../../lib/waiting';
 import { Ink } from '../../constants/theme';
 
 const TABS = [
   { name: 'home', label: 'Feed', icon: 'albums' }, { name: 'circles', label: 'Chats', icon: 'chatbubble' },
-  { name: 'music', label: 'Music', icon: 'musical-notes' }, { name: 'profile', label: 'You', icon: 'person' },
+  { name: 'plans', label: 'Plans', icon: 'calendar' }, { name: 'profile', label: 'You', icon: 'person' },
 ] as const;
 
 function TabBar({ state, navigation }: any) {
@@ -18,6 +19,7 @@ function TabBar({ state, navigation }: any) {
   const { user } = useAuth();
   const { circles } = useCircles();
   const [adding, setAdding] = useState(false);
+  const waiting = useWaiting();
   const unread = circles.reduce((sum, c) => sum + (c.unreadCount ?? 0), 0);
   // Only things you share. Starting and finding circles lives in Chats.
   const actions: Action[] = [
@@ -31,7 +33,7 @@ function TabBar({ state, navigation }: any) {
   const tab = (t: (typeof TABS)[number]) => {
     const index = state.routes.findIndex((r: any) => r.name === t.name), on = state.index === index;
     return (
-      <Pressable key={t.name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${t.label}${t.name === 'circles' && unread ? `, ${unread} new` : ''}`}
+      <Pressable key={t.name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${t.label}${t.name === 'circles' && unread ? `, ${unread} new` : t.name === 'plans' && waiting ? `, ${waiting} waiting for you` : ''}`}
         onPress={() => {
           const event = navigation.emit({ type: 'tabPress', target: state.routes[index].key, canPreventDefault: true });
           if (!on && !event.defaultPrevented) navigation.navigate(t.name);
@@ -39,7 +41,7 @@ function TabBar({ state, navigation }: any) {
         {t.name === 'profile' ? <View style={[s.me, on && { borderColor: Ink.text }]}><Face face={user} size={24} /></View>
           : <Ionicons name={on ? t.icon : (`${t.icon}-outline` as any)} size={24} color={on ? Ink.text : Ink.muted} />}
         <T as="small" color={on ? Ink.text : Ink.muted} style={{ fontSize: 12, lineHeight: 15 }}>{t.label}</T>
-        {t.name === 'circles' && unread > 0 && <View style={s.dot} />}
+        {((t.name === 'circles' && unread > 0) || (t.name === 'plans' && waiting > 0)) && <View style={s.dot} />}
       </Pressable>
     );
   };

@@ -11,6 +11,7 @@ import { Font, Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { ActiveMoment, FeedItem, getActiveMoments, getAsks, getFeed, getHome, getInvites, getPublic, Home, PublicPost, Ring } from '../../data/api';
 import { setFeedSide, Side } from '../../lib/feedSide';
+import { setWaiting } from '../../lib/waiting';
 import { useCircles } from '../../hooks/useCircles';
 
 // Stories belong to a circle, so the ring goes round the circle and not one person.
@@ -38,10 +39,10 @@ function Stories({ rings }: { rings: Ring[] }) {
   );
 }
 
-// Everything that wants an answer waits behind the bell, on its own page.
+// Invites and people asking to join wait behind the bell. Plans have their own tab.
 function Bell({ count }: { count: number }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={count ? `Happening, ${count} waiting for you` : 'Happening'} onPress={() => router.push('/happening')} style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={count ? `Invites, ${count} waiting for you` : 'Invites'} onPress={() => router.push('/happening')} style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>
       <Ionicons name="notifications-outline" size={21} color={Ink.text} />
       {count > 0 && <View style={s.count}><T style={{ fontSize: 11, lineHeight: 14, fontFamily: Font.strong }}>{count > 9 ? '9+' : count}</T></View>}
     </Pressable>
@@ -115,7 +116,7 @@ export default function FeedScreen() {
   };
 
   const items: FeedItem[] = open ? openPage?.items ?? [] : home ? [...home.items, ...more.filter((m) => !home.items.some((i) => i.id === m.id))] : [];
-  const waiting = home ? cameras.filter((c) => c.phase === 'open').length + home.free.filter((f) => !f.mine && !f.free!.going).length + home.plans.length + invites + asks : 0;
+  useEffect(() => { if (home) setWaiting(home, cameras); }, [home, cameras]);
   const ready = open ? openPage : home, hasMore = open ? openPage?.next : next, quiet = ready && !items.length;
   return (
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
@@ -135,7 +136,7 @@ export default function FeedScreen() {
                 <Pressable accessibilityRole="button" accessibilityLabel="Watch videos" onPress={() => router.push('/watch')} style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>
                   <Ionicons name="play" size={18} color={Ink.text} style={{ marginLeft: 2 }} />
                 </Pressable>
-                <Bell count={waiting} />
+                <Bell count={invites + asks} />
               </View>
               <View style={s.sides} accessibilityRole="tablist">
                 {SIDES.map(({ id, label }) => (

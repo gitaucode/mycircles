@@ -218,14 +218,15 @@ const STAMP = (column: string) => `substr(replace(${column}, ' ', 'T'), 1, 19)`;
 
 type FeedMessage = FaceRow & { id: string; circle_id: string; circle_name: string; type: string; text: string | null; media_id: string | null; memory_caption: string | null; post_id: string | null; created_at: string; sort: string };
 
-async function feed(userId: string, before: string, origin: string, env: Env) {
+// `own` narrows it to what this person posted, for their own page.
+async function feed(userId: string, before: string, origin: string, env: Env, own = false) {
   const now = new Date().toISOString();
   const [{ results: posts }, { results: moments }] = await Promise.all([
     env.DB.prepare(
       `SELECT * FROM (SELECT m.id, m.circle_id, c.name AS circle_name, m.type, m.text, m.media_id, m.memory_caption, m.post_id, m.created_at, m.sender_id AS user_id, ${FACE},
          ${STAMP('m.created_at')} || '|' || m.id AS sort
        FROM messages m JOIN circles c ON c.id = m.circle_id JOIN users u ON u.id = m.sender_id ${identity('m.sender_id', 'm.circle_id')}
-       WHERE m.circle_id IN ${MINE} AND m.deleted_at IS NULL AND ${unblocked('m.sender_id')}
+       WHERE m.circle_id IN ${MINE} AND m.deleted_at IS NULL AND ${own ? 'm.sender_id = ?1' : unblocked('m.sender_id')}
          AND (m.post_id IS NULL OR NOT EXISTS (SELECT 1 FROM messages e WHERE e.post_id = m.post_id AND e.sender_id = m.sender_id AND e.seq < m.seq AND e.deleted_at IS NULL AND e.circle_id IN ${MINE}))
          AND (m.type = 'memory' OR (m.type = 'text' AND (m.post_id IS NOT NULL OR ${HAS_LINK}))))
        WHERE sort < ?2 ORDER BY sort DESC LIMIT ${PAGE + 1}`
@@ -237,6 +238,7 @@ async function feed(userId: string, before: string, origin: string, env: Env) {
        WHERE photos > 0 AND sort < ?2 ORDER BY sort DESC LIMIT ${PAGE + 1}`
     ).bind(userId, before, now).all<MomentPlan & { circle_name: string; photos: number; sort: string }>(),
   ]);
+  if (own) moments.length = 0;
   const all = [...posts.map((row) => ({ sort: row.sort, post: row, moment: null })), ...moments.map((row) => ({ sort: row.sort, post: null, moment: row }))]
     .sort((a, b) => (a.sort < b.sort ? 1 : -1));
   const page = all.slice(0, PAGE);
@@ -404,12 +406,47 @@ async function myMoments(userId: string, origin: string, env: Env): Promise<Resp
   }))));
 }
 
+// ─── You ──────────────────────────────────────────────────────────────────────
+
+// Only ever about the person asking. Nobody else can open this for them.
+async function you(userId: string, origin: string, env: Env): Promise<Response> {
+  const now = new Date().toISOString();
+  const [{ results: plans }, counts, posts, { results: said }, { results: picked }] = await Promise.all([
+    env.DB.prepare(
+      `SELECT q.*, c.name AS circle_name, p2.location, (SELECT COUNT(*) FROM plan_songs WHERE plan_id = q.id AND user_id = ?1) AS song
+       FROM (${PLAN_WITH_COUNTS} WHERE p.reveals_at > ?2 AND p.circle_id IN ${MINE} AND EXISTS (SELECT 1 FROM plan_members x WHERE x.plan_id = p.id AND x.user_id = ?1)) q
+       JOIN plans p2 ON p2.id = q.id JOIN circles c ON c.id = q.circle_id ORDER BY q.starts_at LIMIT 6`
+    ).bind(userId, now).all<MomentPlan & { circle_name: string; location: string; song: number }>(),
+    env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM circle_members WHERE user_id = ?1) AS circles,
+         (SELECT COUNT(*) FROM (${PLAN_WITH_COUNTS} WHERE p.starts_at <= ?2 AND EXISTS (SELECT 1 FROM plan_members x WHERE x.plan_id = p.id AND x.user_id = ?1)) WHERE going >= needed) AS plans,
+         (SELECT COUNT(*) FROM moment_photos WHERE user_id = ?1) + (SELECT COUNT(*) FROM messages WHERE sender_id = ?1 AND type = 'memory' AND deleted_at IS NULL) AS photos`
+    ).bind(userId, now).first<{ circles: number; plans: number; photos: number }>(),
+    feed(userId, '~', origin, env, true),
+    env.DB.prepare(`SELECT m.text, m.created_at FROM messages m WHERE m.sender_id = ?1 AND m.type = 'text' AND m.deleted_at IS NULL AND m.circle_id IN ${MINE} AND ${HAS_LINK} ORDER BY m.seq DESC LIMIT 100`)
+      .bind(userId).all<{ text: string; created_at: string }>(),
+    env.DB.prepare(`SELECT ps.data, ps.created_at, p.title FROM plan_songs ps JOIN plans p ON p.id = ps.plan_id WHERE ps.user_id = ?1 AND p.circle_id IN ${MINE} ORDER BY ps.created_at DESC LIMIT 100`)
+      .bind(userId).all<{ data: string; created_at: string; title: string }>(),
+  ]);
+  const known = await savedLinks(said.flatMap((row) => linkIn(row.text) ?? []), env);
+  const songs = [
+    ...picked.map((row) => ({ ...JSON.parse(row.data) as LinkInfo, at: isoTime(row.created_at), plan: row.title as string | undefined })),
+    ...said.flatMap((row) => { const info = known.get(linkIn(row.text) ?? ''); return info && isMusic(info) ? [{ ...info, at: isoTime(row.created_at), plan: undefined }] : []; }),
+  ].sort((a, b) => (a.at < b.at ? 1 : -1)).filter((song, i, all) => all.findIndex((other) => other.url === song.url) === i).slice(0, 50);
+  return json({
+    counts, songs, posts,
+    upcoming: plans.map((p) => ({ id: p.id, circleId: p.circle_id, circleName: p.circle_name, title: p.title, location: p.location, startsAt: p.starts_at, phase: phaseOf(p), going: p.going, needed: p.needed, hasSong: Boolean(p.song) })),
+  });
+}
+
 // ─── Routes ───────────────────────────────────────────────────────────────────
 
 export async function social(request: Request, path: string, url: URL, userId: string, env: Env, ctx: ExecutionContext): Promise<Response | null> {
   const method = request.method, origin = url.origin;
   if (method === 'GET') {
     if (path === '/home') return home(userId, origin, env);
+    if (path === '/you') return you(userId, origin, env);
+    if (path === '/you/posts') return json(await feed(userId, url.searchParams.get('before') || '~', origin, env, true));
     if (path === '/feed') return json(await feed(userId, url.searchParams.get('before') || '~', origin, env));
     if (path === '/music') return music(userId, env);
     if (path === '/watch') return watch(userId, origin, env);

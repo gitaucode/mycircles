@@ -431,3 +431,8 @@ export const getPlaylist = (circleId: string) => request<{ songs: Track[]; top?:
 export const voteSong = (circleId: string, url: string | null) => post<{ ok: boolean }>(`/circles/${circleId}/vote`, { url });
 export const getWatch = () => request<WatchItem[]>('/watch');
 export const getMyMoments = () => request<PastMoment[]>('/moments/mine');
+
+export type Upcoming = { id: string; circleId: string; circleName: string; title: string; location: string; startsAt: string; phase: Phase; going: number; needed: number; hasSong: boolean };
+export type You = { counts: { circles: number; plans: number; photos: number }; upcoming: Upcoming[]; posts: FeedPage; songs: (LinkInfo & { at: string; plan?: string })[] };
+export const getYou = () => request<You>('/you');
+export const getMyPosts = (before: string) => request<FeedPage>(`/you/posts?before=${encodeURIComponent(before)}`);

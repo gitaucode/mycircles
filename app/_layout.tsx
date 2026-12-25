@@ -32,6 +32,7 @@ export default function RootLayout() {
               <Stack.Screen name="story/[circleId]" options={{ animation: 'fade' }} />
               <Stack.Screen name="watch" options={{ animation: 'fade' }} />
               <Stack.Screen name="music/[id]" options={{ animation: 'slide_from_right' }} />
+              <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="happening" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="modal/new-post" options={modal} />
               <Stack.Screen name="modal/new-story" options={modal} />

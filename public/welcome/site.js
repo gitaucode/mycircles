@@ -19,4 +19,15 @@
     }else{seen=1;open()}
     d.getElementById('again').addEventListener('click',function(){isOpen=0;nine.classList.remove('open','out');clock.textContent='08:59';setTimeout(open,900)});
   }
+  // a ghost post runs out of time while you look at it, then comes back so the next person can read it
+  var boo=d.getElementById('boo');
+  if(boo&&'IntersectionObserver'in window){
+    var slot=d.getElementById('slot'),timer=0;
+    new IntersectionObserver(function(e){if(e[e.length-1].isIntersecting)boo.classList.add('see')},{threshold:.05}).observe(boo);
+    new IntersectionObserver(function(e){
+      var now=e[e.length-1].isIntersecting;
+      if(now&&!timer)timer=setTimeout(function(){slot.classList.add('gone')},4200);
+      else if(!now){clearTimeout(timer);timer=0;slot.classList.remove('gone')}
+    },{threshold:[0,.9]}).observe(slot);
+  }
 })();

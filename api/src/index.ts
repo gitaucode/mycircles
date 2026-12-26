@@ -1001,7 +1001,7 @@ async function createPlan(request: Request, circleId: string, userId: string, en
   const names = await env.DB.prepare(
     `SELECT c.name AS circle, ${PERSON.name} AS sender FROM circles c JOIN users u ON u.id = ?1 ${identity('u.id', 'c.id')} WHERE c.id = ?2`
   ).bind(userId, circleId).first<{ circle: string; sender: string }>();
-  ctx.waitUntil(notifyCircleMembers(env, circleId, userId, names?.circle ?? 'My Circles', `${names?.sender}: ${body.title.trim()}, ${body.date.trim()}. Are you in?`));
+  ctx.waitUntil(notifyCircleMembers(env, circleId, userId, names?.circle ?? 'Choomi', `${names?.sender}: ${body.title.trim()}, ${body.date.trim()}. Are you in?`));
   return json({ id }, { status: 201 });
 }
 
@@ -1179,7 +1179,7 @@ async function announceMoments(env: Env): Promise<void> {
     const text = phase === 'open' ? `The camera is open for ${plan.title}` : `The photos from ${plan.title} are out`;
     await postNotice(env, plan.circle_id, sender, text, plan.id);
     const circle = await env.DB.prepare('SELECT name FROM circles WHERE id = ?').bind(plan.circle_id).first<{ name: string }>();
-    await notifyCircleMembers(env, plan.circle_id, '', circle?.name ?? 'My Circles', text);
+    await notifyCircleMembers(env, plan.circle_id, '', circle?.name ?? 'Choomi', text);
   }
 }
 

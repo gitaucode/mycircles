@@ -310,7 +310,7 @@ $('done').onclick = () => { if (!S.changed && !S.frame) return tell({ type: 'clo
 $('send').onclick = () => act2(async () => {
   const c = finished();
   if (native) return tell({ type: 'send', image: c.toDataURL('image/jpeg', 0.92) });
-  const file = new File([await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92))], 'my-circles.jpg', { type: 'image/jpeg' });
+  const file = new File([await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92))], 'choomi.jpg', { type: 'image/jpeg' });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') throw e; } return; }
   const a = el('a', { href: URL.createObjectURL(file), download: file.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); hint('Saved to your downloads');
 });

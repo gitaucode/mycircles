@@ -44,7 +44,7 @@ export default function InviteScreen() {
   if (!circle) {
     return (
       <Sheet solid onClose={() => router.replace('/')} footer={dead
-        ? <Button label="Open My Circles" onPress={() => router.replace('/')} /> : <Button label="Try again" onPress={look} />}>
+        ? <Button label="Open Choomi" onPress={() => router.replace('/')} /> : <Button label="Try again" onPress={look} />}>
         <View style={{ gap: 10, flex: 1, justifyContent: 'center' }}>
           <T as="title" style={{ textAlign: 'center' }}>{dead ? 'This invite doesn’t work any more' : 'Could not open the invite'}</T>
           <T color={Ink.soft} style={{ textAlign: 'center' }}>{error}</T>

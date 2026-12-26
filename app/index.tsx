@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Button, T } from '../components/ui';
+import Wordmark from '../components/Wordmark';
 import { resetRing } from '../components/Ring';
 import { Ink } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
@@ -20,7 +21,7 @@ export default function WelcomeScreen() {
   const width = Math.min(window.width, 560);
   const [at, setAt] = useState(0);
   const [room, setRoom] = useState(0); // height left above the buttons
-  const size = Math.max(140, Math.min(width - 48, (room || window.height - 240) - 190, 420));
+  const size = Math.max(72, Math.min(width - 48, (room || window.height - 298) - 222, 420));
   const x = useRef(new Animated.Value(0)).current;
   const pages = useRef<any>(null);
   const touched = useRef(false);
@@ -56,6 +57,7 @@ export default function WelcomeScreen() {
       ))}
       <LinearGradient colors={['rgba(15,14,18,0.5)', 'rgba(15,14,18,0.78)', Ink.white]} locations={[0, 0.5, 0.86]} style={StyleSheet.absoluteFill} />
       <SafeAreaView style={{ flex: 1, width, alignSelf: 'center' }}>
+        <View style={{ alignItems: 'center', paddingTop: 14, height: 58 }}><Wordmark /></View>
         <View style={{ flex: 1 }} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', bottom: 172 }]}>
             {PAGES.map(({ photo }, i) => (

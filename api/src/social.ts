@@ -117,7 +117,7 @@ async function addStory(request: Request, userId: string, env: Env, ctx: Executi
     ctx.waitUntil(Promise.all(circles.map(async (circle) => {
       const who = await env.DB.prepare(`SELECT ${PERSON.name} AS name, c.name AS circle FROM circles c JOIN users u ON u.id = ?1 ${identity('u.id', 'c.id')} WHERE c.id = ?2`)
         .bind(userId, circle).first<{ name: string; circle: string }>();
-      await notifyCircleMembers(env, circle, userId, who?.circle ?? 'My Circles', `${who?.name} is free${text ? `: ${text}` : ''}. Are you?`);
+      await notifyCircleMembers(env, circle, userId, who?.circle ?? 'Choomi', `${who?.name} is free${text ? `: ${text}` : ''}. Are you?`);
     })).then(() => {}));
   }
   return json({ id }, { status: 201 });

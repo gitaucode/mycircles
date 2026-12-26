@@ -154,7 +154,7 @@ export default function FeedScreen() {
                 : quiet && open ? (
                   <View style={s.empty}>
                     <T as="heading" style={{ textAlign: 'center' }}>Nobody has posted here yet</T>
-                    <T color={Ink.soft} style={{ textAlign: 'center' }}>Posts here are seen by everyone on My Circles. Be the first.</T>
+                    <T color={Ink.soft} style={{ textAlign: 'center' }}>Posts here are seen by everyone on Choomi. Be the first.</T>
                   </View>
                 ) : quiet ? (
                   <View style={s.empty}>

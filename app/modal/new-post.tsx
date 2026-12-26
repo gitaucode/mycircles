@@ -138,7 +138,7 @@ export default function NewPost() {
         </View>
         {choosing && (
           <ScrollView style={s.choices} contentContainerStyle={{ gap: 4, padding: 12 }} keyboardShouldPersistTaps="handled">
-            {option('everyone', 'globe-outline', 'Everyone', 'Anyone on My Circles can see it, comment and share it')}
+            {option('everyone', 'globe-outline', 'Everyone', 'Anyone on Choomi can see it, comment and share it')}
             {option('circles', 'lock-closed-outline', 'My circles', 'Only the circles you pick')}
             {!everyone && <View style={{ paddingHorizontal: 8, paddingVertical: 8 }}><CirclePicks which picked={to} onChange={setPicked} /></View>}
           </ScrollView>

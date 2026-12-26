@@ -184,7 +184,7 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
   async function makeVideo() {
     const invite = await getCircleDetails(moment.circleId).then((c) => (c.inviteToken ? inviteLinkFor(c.inviteToken) : '')).catch(() => '');
     if (!canMakeVideo) {
-      Share.share({ message: `${moment.title} with ${moment.circleName}. Join us on My Circles: ${invite}` }).catch(() => {});
+      Share.share({ message: `${moment.title} with ${moment.circleName}. Join us on Choomi: ${invite}` }).catch(() => {});
       return;
     }
     setMaking(0);
@@ -207,7 +207,7 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
     if (!video) return;
     const nav = navigator as any;
     if (!nav.canShare?.({ files: [video.file] })) { saveVideo(); return; }
-    try { await nav.share({ files: [video.file], text: video.invite ? `Join us on My Circles: ${video.invite}` : undefined }); }
+    try { await nav.share({ files: [video.file], text: video.invite ? `Join us on Choomi: ${video.invite}` : undefined }); }
     catch (e: any) { if (e?.name !== 'AbortError') toast.show('Your phone would not share it. Save it, then send it from your gallery.', 'error'); }
   }
 

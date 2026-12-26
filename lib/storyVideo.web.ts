@@ -115,7 +115,7 @@ export async function makeStoryVideo(story: StoryInput, onProgress: (done: numbe
       const k = ease((t - INTRO - images.length * EACH) / 0.6);
       c.drawImage(last, -40, -70, W + 80, H + 140); shade([[0, 0.35], [1, 0.7]]);
       c.globalAlpha = k;
-      const y = text('My Circles', H * 0.46, 88, strong);
+      const y = text('Choomi', H * 0.46, 88, strong);
       text('Make a plan. Share one camera. See it all the next morning.', y + 10, 34, plain, 0.85, W - 170);
     }
   };

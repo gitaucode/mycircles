@@ -271,7 +271,7 @@ function Invite({ id, name, token, memberIds }: { id: string; name: string; toke
   }, [query]);
 
   async function share() {
-    const message = `Join ${name} on My Circles: ${link}`;
+    const message = `Join ${name} on Choomi: ${link}`;
     try {
       await Share.share({ message });
     } catch (e: any) {

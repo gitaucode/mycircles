@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "My Circles",
+    "name": "Choomi",
     "slug": "my-circles",
     "version": "1.1.0",
     "orientation": "portrait",
@@ -13,7 +13,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0F0E12",
+        "backgroundColor": "#FF5A3C",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
@@ -51,23 +51,23 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "My Circles uses the microphone when you record a voice note.",
+          "microphonePermission": "Choomi uses the microphone when you record a voice note.",
           "enableBackgroundPlayback": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "My Circles uses your photos when you send one or set a picture.",
-          "cameraPermission": "My Circles uses the camera for photos you share with your circles.",
-          "microphonePermission": "My Circles uses the microphone when you record a voice note."
+          "photosPermission": "Choomi uses your photos when you send one or set a picture.",
+          "cameraPermission": "Choomi uses the camera for photos you share with your circles.",
+          "microphonePermission": "Choomi uses the microphone when you record a voice note."
         }
       ],
       [
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#7D4BD9",
+          "color": "#FF5A3C",
           "defaultChannel": "default"
         }
       ],

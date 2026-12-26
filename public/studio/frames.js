@@ -12,10 +12,16 @@ const scallop = (x, y, w, h, nx, ny) => {
 };
 const HEART = new Path2D('M38 68C8 46 2 30 6 18 11 4 30 2 38 17 46 2 65 4 70 18 74 30 68 46 38 68Z');
 const at = (c, x, y, deg, draw) => { c.save(); c.translate(x, y); c.rotate((deg * Math.PI) / 180); draw(); c.restore(); };
-// The small mark that stays on every frame: two circles and the name.
+// The small mark that stays on every frame: the name, with its two circles sharing a smile.
 function mark(c, right, y, ink, s = 1) {
   c.save(); c.translate(right, y); c.scale(s, s); c.fillStyle = c.strokeStyle = ink; c.lineWidth = 4; c.textAlign = 'right'; c.font = `600 30px ${G}`;
-  c.fillText('My Circles', 0, 0); const w = c.measureText('My Circles').width; c.stroke(disc(-w - 23, -10, 12)); c.stroke(disc(-w - 39, -10, 12)); c.restore();
+  const w = c.measureText('mi').width; c.fillText('mi', 0, 0); c.fillText('ch', -w - 39, 0);
+  // The two circles as one shape, with the eyes and the smile cut out of it.
+  const x = -w - 19.5, y0 = -10.5, r = 11, half = 6.5, a = Math.acos(half / r), face = new Path2D();
+  face.arc(x - half, y0, r, a, TAU - a); face.arc(x + half, y0, r, Math.PI + a, Math.PI - a + TAU); face.closePath();
+  for (const side of [-1, 1]) { face.moveTo(x + side * 5.5 + 1.5, y0 - 2); face.ellipse(x + side * 5.5, y0 - 2, 1.5, 2.1, 0, 0, TAU); }
+  face.moveTo(x + 6.2 * Math.cos(0.3), y0 + 6.2 * Math.sin(0.3)); face.arc(x, y0, 6.2, 0.3, Math.PI - 0.3); face.arc(x, y0, 4.3, Math.PI - 0.3, 0.3, true); face.closePath();
+  c.fill(face, 'evenodd'); c.restore();
 }
 // Two lines of about the same length, or the lines the person typed.
 const halves = (text) => {

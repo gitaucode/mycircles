@@ -57,7 +57,7 @@ export default function ImFree() {
           ))}
         </View>
       </View>
-      <Field label="For what?" hint="Leave it empty if you're up for anything." value={text} onChangeText={setText} placeholder="Nyama choma, FIFA, a walk" maxLength={60} />
+      <Field label="For what?" hint="Leave it empty if you're up for anything." value={text} onChangeText={setText} placeholder="Barbecue, FIFA, a walk" maxLength={60} />
       <View style={[glass, { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 24, padding: 14 }]}>
         <View style={{ flex: 1 }}>
           <T as="label">It's a plan at {needed} people</T>

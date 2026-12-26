@@ -9,7 +9,7 @@ import { useToast } from '../providers/ToastProvider';
 import { Circle } from '../data/mockData';
 
 // Ready-made covers, for when nobody has a good photo yet. The files are in public/covers.
-const READY = [['palms', 'Palm trees'], ['city', 'The city by day'], ['night', 'The city at night'], ['beach', 'The beach'], ['football', 'Football'], ['nyama', 'Nyama choma'], ['food', 'A plate of food']] as const;
+const READY = [['palms', 'Palm trees'], ['city', 'The city by day'], ['night', 'The city at night'], ['beach', 'The beach'], ['football', 'Football'], ['nyama', 'Barbecue'], ['food', 'A plate of food']] as const;
 const at = (name: string) => `${Platform.OS === 'web' ? '' : SITE}/covers/${name}.jpg`;
 const START: Partial<Record<Circle['type'], string>> = { Friends: 'palms', Family: 'food', Campus: 'city', Work: 'city', Creators: 'night' };
 export const startCover = (type?: Circle['type']) => at(START[type ?? 'Friends'] ?? 'palms');

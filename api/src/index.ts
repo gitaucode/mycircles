@@ -1,7 +1,7 @@
 // ─── Environment ─────────────────────────────────────────────────────────────
 
 import { publicRoutes, canShare } from './public';
-import { cardFor, isSign, sharedToday, starRoutes } from './stars';
+import { cardFor, clock, isSign, sharedToday, starRoutes } from './stars';
 import { canEmail, changePassword, forgotPassword, resetPassword } from './password';
 import { directRoutes, hiddenCircle, mayWrite } from './direct';
 import { refuses } from './photos';
@@ -879,9 +879,9 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
   };
   let stars: string | null = null;
   if (body.stars) { // today's card: the words are ours, never whatever the app sends
-    const card = await cardFor(circleId, userId, env);
+    const card = await cardFor(circleId, userId, clock(request), env);
     if (!card) return json({ message: 'There is no card for this circle today' }, { status: 409 });
-    if (await sharedToday(circleId, env)) return json({ message: 'Today’s card is already in the chat' }, { status: 409 });
+    if (await sharedToday(circleId, clock(request), env)) return json({ message: 'Today’s card is already in the chat' }, { status: 409 });
     stars = card.sign;
     body.type = 'text'; body.text = card.line; body.sharedPost = body.storyId = body.postId = body.mediaId = body.replyTo = undefined;
   }

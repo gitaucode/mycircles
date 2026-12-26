@@ -3,7 +3,7 @@
 // One rule runs through this file. A person can have a different name inside a circle, and nothing here may connect the two.
 // So people are known here by username, and their internal id is never sent.
 import type { Env } from './index';
-import { starsOf } from './stars';
+import { clock, starsOf } from './stars';
 import { linkIn, LinkInfo, savedLinks } from './links';
 import { oneCirclePost } from './social';
 import { dropPhoto, flagPerson, HELD, lookAt, refuses, REFUSED, Verdict } from './photos';
@@ -176,7 +176,7 @@ async function discover(query: string, userId: string, origin: string, env: Env)
   });
 }
 
-async function personPage(name: string, before: string, userId: string, origin: string, env: Env): Promise<Response> {
+async function personPage(request: Request, name: string, before: string, userId: string, origin: string, env: Env): Promise<Response> {
   const them = await byUsername(name, userId, env);
   if (!them) return notFound();
   const { results: together } = await env.DB.prepare(
@@ -185,7 +185,7 @@ async function personPage(name: string, before: string, userId: string, origin: 
        AND NOT EXISTS (SELECT 1 FROM circle_identities WHERE circle_id = c.id AND user_id = ?2) ORDER BY c.name LIMIT 5`
   ).bind(userId, them.id).all<{ name: string }>();
   return json({
-    person: { ...(await person(them, origin, env)), bio: them.bio ?? undefined, stars: starsOf(them) }, mine: them.id === userId,
+    person: { ...(await person(them, origin, env)), bio: them.bio ?? undefined, stars: starsOf(them, clock(request)) }, mine: them.id === userId,
     together: them.id === userId ? [] : together.map((c) => c.name), posts: await listPosts(userId, before, origin, env, them.id),
   });
 }
@@ -350,7 +350,7 @@ export async function publicRoutes(request: Request, path: string, url: URL, use
     return gone ? json({ ok: true }) : notFound();
   }
   const who = path.match(/^\/people\/(@?[\w]+)(?:\/(block))?$/);
-  if (who && method === 'GET' && !who[2]) return personPage(who[1], before, userId, origin, env);
+  if (who && method === 'GET' && !who[2]) return personPage(request, who[1], before, userId, origin, env);
   if (who && method === 'POST' && who[2]) return blockPerson(who[1], userId, env);
   const circle = path.match(/^\/circles\/([^/]+)\/(ask|listing)$/);
   if (circle && circle[2] === 'ask' && method === 'POST') return ask(circle[1], userId, env, ctx);

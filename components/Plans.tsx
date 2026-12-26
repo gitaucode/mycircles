@@ -105,9 +105,9 @@ export default function Plans({ id, view, isOwner, reload = 0, askSong = '', sta
     <>
       {adding ? (
         <View style={[s.card, glass]}>
-          <Field label="What's the plan?" value={title} onChangeText={setTitle} placeholder="Nyama choma" autoFocus maxLength={80} />
+          <Field label="What's the plan?" value={title} onChangeText={setTitle} placeholder="Barbecue" autoFocus maxLength={80} />
           <WhenPicker value={when} onChange={setWhen} />
-          <Field label="Where?" value={place} onChangeText={setPlace} placeholder="Kenyatta Market" maxLength={60} />
+          <Field label="Where?" value={place} onChangeText={setPlace} placeholder="Sam’s place" maxLength={60} />
           <View style={s.line}>
             <View style={{ flex: 1 }}>
               <T as="label">It's on when {needed} {needed === 1 ? 'person is' : 'people are'} going</T>

@@ -17,6 +17,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      'X-Clock': String(-new Date().getTimezoneOffset()), // minutes ahead of UTC, for things that change at your midnight
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init?.headers,
     },

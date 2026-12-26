@@ -8,25 +8,28 @@ export const isSign = (x: unknown): x is Sign => typeof x === 'string' && Object
 const ELEMENTS: Record<keyof typeof ELEMENT, Sign[]> = { fire: ['aries', 'leo', 'sagittarius'], earth: ['taurus', 'virgo', 'capricorn'], air: ['gemini', 'libra', 'aquarius'], water: ['cancer', 'scorpio', 'pisces'] };
 const COUNT = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 
-// The day in Nairobi, so everyone's changes at the same midnight.
-const local = () => Date.now() + 3 * 3600_000;
-const today = () => Math.floor(local() / 86400_000);
-export const weekday = () => new Date(local()).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
+// Everyone's day changes at their own midnight. The app says how many minutes its clock is ahead of UTC.
+export function clock(request: Request) {
+  const ahead = Number(request.headers.get('X-Clock'));
+  const zone = Number.isInteger(ahead) && Math.abs(ahead) <= 840 ? ahead * 60_000 : 0, now = Date.now() + zone, day = Math.floor(now / 86400_000);
+  return { day, name: new Date(now).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }), start: new Date(day * 86400_000 - zone).toISOString() };
+}
+type Clock = ReturnType<typeof clock>;
 const hash = (text: string) => { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; };
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 // Walks through the whole list before repeating anything, from a different place for each person.
-function turn<X>(list: readonly X[], who: string, day = today()): X {
+function turn<X>(list: readonly X[], who: string, day: number): X {
   const start = hash(who);
   let step = 1 + (start >>> 8) % list.length;
   while (gcd(step, list.length) !== 1) step++;
   return list[(start + day * step) % list.length];
 }
 // Two days about your sign, then one that is good for anyone. A sign's line comes back after three weeks at the earliest.
-export function lineFor(sign: Sign, userId: string, day = today()) {
+export function lineFor(sign: Sign, userId: string, day: number) {
   const who = userId + sign, at = day + hash(userId) % 3, round = Math.floor(at / 3);
   return at % 3 === 2 ? turn(ANYONE, who, round) : turn(LINES[sign], who, round * 2 + at % 3);
 }
-export const starsOf = (row: { id: string; sign: string | null }) => (isSign(row.sign) ? { sign: row.sign, line: lineFor(row.sign, row.id), day: weekday() } : undefined);
+export const starsOf = (row: { id: string; sign: string | null }, now: Clock) => (isSign(row.sign) ? { sign: row.sign, line: lineFor(row.sign, row.id, now.day), day: now.name } : undefined);
 
 type Member = { user_id: string; name: string; sign: Sign; initials: string; gradient: number; avatar_id: string | null; photo_id: string | null };
 // Never someone who uses another name here: a sign could tell people who they are. Nor anyone blocked, either way.
@@ -41,8 +44,8 @@ async function signed(circleId: string, userId: string | null, env: Env): Promis
 }
 
 // One line for the whole circle. It takes turns: people who share a sign, two people by name, then the mood of everyone.
-function lineAbout(circleId: string, people: Member[]) {
-  const day = today(), kind = (hash(circleId) + day) % 3;
+function lineAbout(circleId: string, people: Member[], day: number) {
+  const kind = (hash(circleId) + day) % 3;
   const by = new Map<Sign, number>();
   for (const p of people) by.set(p.sign, (by.get(p.sign) ?? 0) + 1);
   const [top, many] = [...by].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
@@ -58,29 +61,29 @@ function lineAbout(circleId: string, people: Member[]) {
 }
 
 // Only for someone who picked a sign, so nobody who would rather not is shown any of it.
-export async function cardFor(circleId: string, userId: string, env: Env) {
+export async function cardFor(circleId: string, userId: string, now: Clock, env: Env) {
   const open = await env.DB.prepare('SELECT 1 FROM circles c JOIN users u ON u.id = ?2 WHERE c.id = ?1 AND c.direct IS NULL AND c.stars_off = 0 AND u.sign IS NOT NULL').bind(circleId, userId).first();
   if (!open) return null;
   const people = await signed(circleId, userId, env);
-  return people.length < 2 ? null : { ...lineAbout(circleId, people), people };
+  return people.length < 2 ? null : { ...lineAbout(circleId, people, now.day), people };
 }
 
 const SHARED_TODAY = 'SELECT 1 FROM messages WHERE circle_id = ? AND stars IS NOT NULL AND deleted_at IS NULL AND created_at >= ?';
-export async function sharedToday(circleId: string, env: Env) {
-  const start = new Date(today() * 86400_000 - 3 * 3600_000).toISOString().slice(0, 19).replace('T', ' '); // as the database writes dates
+export async function sharedToday(circleId: string, now: Clock, env: Env) {
+  const start = now.start.slice(0, 19).replace('T', ' '); // as the database writes dates
   return Boolean(await env.DB.prepare(SHARED_TODAY).bind(circleId, start).first());
 }
 
 export async function starRoutes(request: Request, path: string, userId: string, origin: string, env: Env): Promise<Response | null> {
   const at = path.match(/^\/circles\/([^/]+)\/stars$/);
   if (!at) return null;
-  const id = at[1];
+  const id = at[1], now = clock(request);
   if (!await isCircleMember(id, userId, env)) return unauthorized();
   if (request.method === 'GET') {
-    const [card, circle, shared] = await Promise.all([cardFor(id, userId, env), env.DB.prepare('SELECT stars_off FROM circles WHERE id = ?').bind(id).first<{ stars_off: number }>(), sharedToday(id, env)]);
+    const [card, circle, shared] = await Promise.all([cardFor(id, userId, now, env), env.DB.prepare('SELECT stars_off FROM circles WHERE id = ?').bind(id).first<{ stars_off: number }>(), sharedToday(id, now, env)]);
     return json({
-      off: Boolean(circle?.stars_off), day: weekday(), shared,
-      card: card && { sign: card.sign, line: card.line, people: await Promise.all(card.people.map(async (p) => ({ id: p.user_id, name: p.name, sign: p.sign, line: lineFor(p.sign, p.user_id), face: { initials: p.initials, gradientIndex: p.gradient, avatarId: p.avatar_id ?? undefined, photoUri: p.photo_id ? await mediaUrl(p.photo_id, origin, env) : undefined } }))) },
+      off: Boolean(circle?.stars_off), day: now.name, shared,
+      card: card && { sign: card.sign, line: card.line, people: await Promise.all(card.people.map(async (p) => ({ id: p.user_id, name: p.name, sign: p.sign, line: lineFor(p.sign, p.user_id, now.day), face: { initials: p.initials, gradientIndex: p.gradient, avatarId: p.avatar_id ?? undefined, photoUri: p.photo_id ? await mediaUrl(p.photo_id, origin, env) : undefined } }))) },
     });
   }
   if (request.method === 'PUT') {

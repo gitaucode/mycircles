@@ -112,7 +112,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
 export const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Circle-Id',
+  'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Circle-Id,X-Clock',
 };
 
 export const jsonHeaders = { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders };

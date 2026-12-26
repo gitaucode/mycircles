@@ -15,7 +15,7 @@ import { Circle } from '../data/mockData';
 
 const TYPES: Circle['type'][] = ['Friends', 'Family', 'Campus', 'Work', 'Creators'];
 
-const LIKE: Record<string, string> = { Friends: 'Weekend People', Family: 'Cucu’s House', Campus: 'Hostel Block C', Work: 'Lunch at One', Creators: 'The Studio' };
+const LIKE: Record<string, string> = { Friends: 'Weekend People', Family: 'Grandma’s House', Campus: 'Hostel Block C', Work: 'Lunch at One', Creators: 'The Studio' };
 
 // Used for the first circle and every one after it: name it, give it a photo, then send the invite.
 export default function CircleForm({ title, first, onClose, onCreated }: {

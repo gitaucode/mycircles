@@ -234,7 +234,7 @@ function Listing({ id, listed, about }: { id: string; listed: boolean; about: st
     <View style={[s.card, glass]}>
       <Toggle label="Let people find this circle" disabled={busy} on={on} onChange={(next) => save(next, words)}
         note={on ? 'Anyone can see its name, photo and how many people are in it, and ask to join. You and your moderators decide who gets in.' : 'Off: only people you invite know it exists.'} />
-      {on && <Field label="What is it about?" value={words} onChangeText={setWords} maxLength={140} placeholder="Hikes around Nairobi, every other Saturday" />}
+      {on && <Field label="What is it about?" value={words} onChangeText={setWords} maxLength={140} placeholder="A hike every other Saturday" />}
       {on && words.trim() !== saved && <Button label="Save" busy={busy} onPress={() => save(true, words)} />}
     </View>
   );
@@ -297,7 +297,7 @@ function Invite({ id, name, token, memberIds }: { id: string; name: string; toke
       {link && <T as="small" color={Ink.soft} selectable>{link}</T>}
       <Button label="Share invite link" icon="share-outline" onPress={share} disabled={!link} />
       <T as="small" color={Ink.soft}>The link works for up to 7 days.</T>
-      <Field label="Or find them by username" value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} placeholder="@wanjiku" />
+      <Field label="Or find them by username" value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} placeholder="@username" />
       {found?.length === 0 && <T as="small" color={Ink.soft}>Nobody has that username. Share the link instead.</T>}
       {found?.map((user) => (
         <Person key={user.id} user={user}>

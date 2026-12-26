@@ -31,9 +31,15 @@ const byUsername = (name: string, viewer: string, env: Env) => env.DB.prepare(
 
 // ─── Posts ────────────────────────────────────────────────────────────────────
 
-type PostRow = FaceRow & { id: string; user_id: string; text: string | null; media_id: string | null; created_at: string; hidden: number; sensitive: number; held: number; comments: number };
+type PostRow = FaceRow & { id: string; user_id: string; text: string | null; media_id: string | null; created_at: string; hidden: number; sensitive: number; held: number; comments: number; expires_at: string | null; sort?: string };
+const GHOST_HOURS = [1, 24, 72, 168];
+// A held photo's clock starts when it goes up.
+const THERE = "(p.expires_at IS NULL OR p.held = 1 OR p.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))";
+// People you share a circle with, both under your own names. Anything else could hint at who someone is in there.
+const FRIEND = `(p.user_id = ?1 OR EXISTS (SELECT 1 FROM circle_members x JOIN circle_members y ON y.circle_id = x.circle_id AND y.user_id = p.user_id JOIN circles c ON c.id = x.circle_id AND c.direct IS NULL
+  WHERE x.user_id = ?1 AND NOT EXISTS (SELECT 1 FROM circle_identities i WHERE i.circle_id = x.circle_id AND i.user_id IN (?1, p.user_id))))`;
 const POSTS = `SELECT p.*, ${FACE}, (SELECT COUNT(*) FROM post_comments pc WHERE pc.post_id = p.id AND pc.hidden = 0 AND ${apart('pc.user_id')}) AS comments
-  FROM posts p JOIN users u ON u.id = p.user_id WHERE (p.hidden = 0 OR p.user_id = ?1) AND ${apart('p.user_id')}`;
+  FROM posts p JOIN users u ON u.id = p.user_id WHERE (p.hidden = 0 OR p.user_id = ?1) AND ${THERE} AND ${apart('p.user_id')}`;
 
 async function mapPosts(rows: PostRow[], userId: string, origin: string, env: Env) {
   const links = await savedLinks(rows.flatMap((p) => linkIn(p.text) ?? []), env);
@@ -43,7 +49,7 @@ async function mapPosts(rows: PostRow[], userId: string, origin: string, env: En
   return Promise.all(rows.map(async (p) => {
     const raw = linkIn(p.text), link: LinkInfo | undefined = raw ? links.get(raw) : undefined;
     return {
-      kind: raw ? 'link' as const : p.media_id ? 'photo' as const : 'text' as const, public: true as const, id: p.id, at: p.created_at, mine: p.user_id === userId, hidden: Boolean(p.hidden), held: p.held ? true : undefined, sensitive: p.sensitive && p.media_id ? true : undefined,
+      kind: raw ? 'link' as const : p.media_id ? 'photo' as const : 'text' as const, public: true as const, id: p.id, at: p.created_at, mine: p.user_id === userId, hidden: Boolean(p.hidden), held: p.held ? true : undefined, sensitive: p.sensitive && p.media_id ? true : undefined, until: p.expires_at && !p.held ? p.expires_at : undefined,
       from: await person(p, origin, env), photoUri: p.media_id ? await mediaUrl(p.media_id, origin, env) : undefined, url: raw ?? undefined, link,
       text: (raw ? p.text!.replace(raw, '').replace(/\s{2,}/g, ' ').trim() : p.text) || undefined,
       tally: tallies.filter((t) => t.post_id === p.id).map((t) => ({ emoji: t.emoji, count: t.n, mine: Boolean(t.mine) })), replies: p.comments,
@@ -51,11 +57,13 @@ async function mapPosts(rows: PostRow[], userId: string, origin: string, env: En
   }));
 }
 export async function listPosts(userId: string, before: string, origin: string, env: Env, author?: string) {
+  // In the open feed, you and your friends count as a day newer, so people you know come first.
+  const time = author ? 'p.created_at' : `CASE WHEN ${FRIEND} THEN strftime('%Y-%m-%dT%H:%M:%fZ', p.created_at, '+1 day') ELSE p.created_at END`;
   const { results } = await env.DB.prepare(
-    `${POSTS} AND p.created_at || '|' || p.id < ?2 ${author ? 'AND p.user_id = ?3' : ''} ORDER BY p.created_at DESC, p.id DESC LIMIT ${PAGE + 1}`
+    `SELECT * FROM (SELECT q.*, ${time.replaceAll('p.', 'q.')} || '|' || q.id AS sort FROM (${POSTS} ${author ? 'AND p.user_id = ?3' : ''}) q) WHERE sort < ?2 ORDER BY sort DESC LIMIT ${PAGE + 1}`
   ).bind(...[userId, before, ...(author ? [author] : [])]).all<PostRow>();
   const page = results.slice(0, PAGE), last = page[page.length - 1];
-  return { items: await mapPosts(page, userId, origin, env), next: results.length > PAGE ? `${last.created_at}|${last.id}` : null };
+  return { items: await mapPosts(page, userId, origin, env), next: results.length > PAGE ? last.sort! : null };
 }
 const seePost = (id: string, userId: string, env: Env) => env.DB.prepare(`${POSTS} AND p.id = ?2`).bind(userId, id).first<PostRow>();
 
@@ -63,7 +71,9 @@ const seePost = (id: string, userId: string, env: Env) => env.DB.prepare(`${POST
 export const canShare = async (id: string, userId: string, env: Env) => { const post = await seePost(id, userId, env); return Boolean(post && !post.hidden); };
 
 async function addPost(request: Request, userId: string, origin: string, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const body = await request.json() as { text?: string; mediaId?: string; sensitive?: boolean };
+  const body = await request.json() as { text?: string; mediaId?: string; sensitive?: boolean; ghost?: number };
+  const ghost = body.ghost ?? null;
+  if (ghost !== null && !GHOST_HOURS.includes(ghost)) return badRequest('Pick how long it should stay');
   const text = typeof body.text === 'string' ? body.text.trim() : '';
   if (!text && !body.mediaId) return badRequest('Write something or add a photo');
   if (text.length > 500) return badRequest('Keep it under 500 characters');
@@ -85,8 +95,8 @@ async function addPost(request: Request, userId: string, origin: string, env: En
   const id = crypto.randomUUID(), now = new Date().toISOString();
   // Counting and saving is one step, so posting twice at once cannot slip past the limit.
   const saved = await env.DB.prepare(
-    `INSERT INTO posts (id, user_id, text, media_id, created_at, sensitive, held, hidden) SELECT ?1, ?2, ?3, ?4, ?5, ?7, ?8, ?8 WHERE (SELECT COUNT(*) FROM posts WHERE user_id = ?2 AND created_at > ?6) < 20`
-  ).bind(id, userId, text || null, body.mediaId ?? null, now, ago(DAY), sensitive, held).run();
+    `INSERT INTO posts (id, user_id, text, media_id, created_at, sensitive, held, hidden, ghost_hours, expires_at) SELECT ?1, ?2, ?3, ?4, ?5, ?7, ?8, ?8, ?9, ?10 WHERE (SELECT COUNT(*) FROM posts WHERE user_id = ?2 AND created_at > ?6) < 20`
+  ).bind(id, userId, text || null, body.mediaId ?? null, now, ago(DAY), sensitive, held, ghost, ghost && new Date(Date.now() + ghost * 3600_000).toISOString()).run();
   if (!saved.meta.changes) return tooMany('That is a lot of public posts for one day. Try again tomorrow.');
   if (held) { // it waits among the reports, and whoever looks after the app is told
     await env.DB.prepare("INSERT INTO reports (id, reporter_id, reported_id, circle_id, message_id, reason, message_text, kind) VALUES (?, 'photo-check', ?, '', ?, ?, ?, 'post')")
@@ -95,6 +105,13 @@ async function addPost(request: Request, userId: string, origin: string, env: En
     ctx.waitUntil(pushTo(env, admins.map((a) => a.id), 'A photo needs a look', HELD[check.why!], { path: '/reports' }));
   }
   return json((await mapPosts([(await seePost(id, userId, env))!], userId, origin, env))[0], { status: 201 });
+}
+// Ghost posts whose time is up. One that was reported stays, out of sight, until someone has looked.
+export async function clearGhosts(env: Env): Promise<void> {
+  const { results } = await env.DB.prepare(
+    `SELECT id FROM posts WHERE expires_at <= ? AND held = 0 AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.status = 'open' AND (r.message_id = posts.id OR r.message_id IN (SELECT id FROM post_comments WHERE post_id = posts.id))) ORDER BY expires_at LIMIT 100`
+  ).bind(new Date().toISOString()).all<{ id: string }>();
+  for (const { id } of results) await removePost(id, env);
 }
 async function removePost(id: string, env: Env): Promise<void> {
   const gone = await env.DB.prepare('DELETE FROM posts WHERE id = ? RETURNING media_id').bind(id).first<{ media_id: string | null }>();
@@ -165,7 +182,7 @@ async function discover(query: string, userId: string, origin: string, env: Env)
      ORDER BY (u.username = ?2) DESC, length(u.username) LIMIT 20`
   ).bind(userId, `@${name}`, `@${like(name)}%`, `${like(name)}%`, `% ${like(name)}%`)
     : env.DB.prepare(
-      `SELECT ${FACE} FROM users u JOIN (SELECT user_id, MAX(created_at) AS latest FROM posts WHERE hidden = 0 GROUP BY user_id) x ON x.user_id = u.id
+      `SELECT ${FACE} FROM users u JOIN (SELECT user_id, MAX(created_at) AS latest FROM posts p WHERE p.hidden = 0 AND ${THERE} GROUP BY user_id) x ON x.user_id = u.id
        WHERE u.id != ?1 AND u.findable = 1 AND u.password_hash IS NOT NULL AND ${apart('u.id')} ORDER BY x.latest DESC LIMIT 12`).bind(userId);
   const [found, faces] = await Promise.all([circles.all<CircleRow>(), q && name.length < 2 ? { results: [] as FaceRow[] } : people.all<FaceRow>()]);
   return json({
@@ -313,7 +330,7 @@ async function closeReport(request: Request, id: string, env: Env, ctx: Executio
   if (open && !remove && report.kind === 'post') {
     if (blur) await env.DB.prepare('UPDATE posts SET sensitive = 1 WHERE id = ?').bind(report.message_id).run();
     // A held photo starts its life now, not when it was sent in.
-    const up = await env.DB.prepare('UPDATE posts SET held = 0, created_at = ?2 WHERE id = ?1 AND held = 1 RETURNING user_id').bind(report.message_id, new Date().toISOString()).first<{ user_id: string }>();
+    const up = await env.DB.prepare("UPDATE posts SET held = 0, created_at = ?2, expires_at = CASE WHEN ghost_hours IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ', ?2, '+' || ghost_hours || ' hours') END WHERE id = ?1 AND held = 1 RETURNING user_id").bind(report.message_id, new Date().toISOString()).first<{ user_id: string }>();
     if (up) ctx.waitUntil(pushTo(env, [up.user_id], 'Your photo is up', 'We had a look, and everyone can see it now.', { path: `/post/${report.message_id}` }));
   }
   // One answer settles every report about the same thing.

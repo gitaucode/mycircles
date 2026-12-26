@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { GhostMark } from './Ghost';
 import Veiled from './Veiled';
 import { Face, T } from './ui';
 import { Font, Ink } from '../constants/theme';
@@ -33,7 +34,7 @@ export default function SharedPost({ id, wide, onHold }: { id: string; wide?: bo
       <View style={s.head}>
         {post && <Face face={post.from.face} size={30} />}
         <T as="label" numberOfLines={1} style={{ flex: 1, fontFamily: Font.strong, fontSize: 15 }}>{post ? post.from.name : failed ? 'Tap to see the post' : ' '}</T>
-        <Ionicons name="globe-outline" size={14} color={Ink.muted} />
+        {post?.until ? <GhostMark until={post.until} /> : <Ionicons name="globe-outline" size={14} color={Ink.muted} />}
       </View>
       {words ? <T numberOfLines={post?.photoUri ? 2 : 5} style={{ paddingHorizontal: 13, paddingBottom: 12, fontSize: 16, lineHeight: 22 }}>{words}</T> : null}
       {post?.photoUri ? (() => {

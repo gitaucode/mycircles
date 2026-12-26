@@ -3,6 +3,7 @@ import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Action, ActionMenu, Cover, Face, IconButton, T } from './ui';
+import Ghost, { GhostMark } from './Ghost';
 import LinkCard from './LinkCard';
 import SharedPost, { SHARED } from './SharedPost';
 import ShareSheet from './ShareSheet';
@@ -134,6 +135,16 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
       : [...actionsFor({ userId: item.from.id, name: first, messageId: item.id, kind: 'post' }),
         ...(!item.public && circles.find((c) => c.id === item.circleId)?.canModerate ? [{ label: 'Delete for everyone', icon: 'trash-outline' as const, danger: true, onPress: remove }] : [])]),
   ];
+  // A ghost post goes while you are looking at it, too.
+  const until = item.public ? item.until : undefined, [over, setOver] = useState(false);
+  useEffect(() => {
+    const wait = until ? Date.parse(until) - Date.now() : Infinity;
+    setOver(wait <= 0);
+    if (wait <= 0 || wait > 2 ** 31 - 1) return;
+    const timer = setTimeout(() => setOver(true), wait);
+    return () => clearTimeout(timer);
+  }, [until]);
+  if (over) return <View style={[s.post, { alignItems: 'center', paddingVertical: 24 }]}><Ghost size={30} color={Ink.muted} /><T as="small" color={Ink.muted}>This ghost post is gone</T></View>;
   const shared = item.public ? undefined : item.sharedPost;
   const words = item.text && !(shared && item.text === SHARED) ? <T style={s.words}>{item.text}</T> : null;
   return (
@@ -147,6 +158,7 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
             <T as="small" color={Ink.muted} numberOfLines={1} style={{ flex: 1 }}>{item.public ? 'Everyone' : item.circleName}, {ago(item.at)}{item.public && item.sensitive ? ', Sensitive' : ''}</T>
           </View>
         </Pressable>
+        {item.public && item.until ? <GhostMark until={item.until} /> : null}
         <IconButton icon="ellipsis-vertical" label={`More about ${own ? 'your' : `${first}'s`} post`} size={19} color={Ink.muted} onPress={() => setMenu(true)} />
       </View>
       {item.public && item.hidden ? <T as="small" color={Ink.accent} style={{ paddingHorizontal: 16 }}>{item.held ? 'Only you can see this for now. We are checking the photo.' : 'Only you can see this. People reported it, and we are checking.'}</T> : null}

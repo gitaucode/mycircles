@@ -27,3 +27,11 @@ export function listTime(iso?: string): string {
 }
 // A link says nothing in a one-line preview, so it says what kind it is.
 export const plainLinks = (text: string) => text.replace(/https?:\/\/(\S+)/g, (_, at) => (/tiktok/.test(at) ? 'a TikTok' : /spotify|music\./.test(at) ? 'a song' : /youtu/.test(at) ? 'a video' : 'a link'));
+// How long something still has.
+export function left(iso: string): string {
+  const minutes = Math.ceil((Date.parse(iso) - Date.now()) / 60000);
+  if (minutes <= 1) return '1 min left';
+  if (minutes <= 60) return `${minutes} min left`;
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? `${hours} h left` : `${Math.round(hours / 24)} days left`;
+}

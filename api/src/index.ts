@@ -1,6 +1,6 @@
 // ─── Environment ─────────────────────────────────────────────────────────────
 
-import { publicRoutes, canShare } from './public';
+import { clearGhosts, publicRoutes, canShare } from './public';
 import { cardFor, clock, isSign, sharedToday, starRoutes } from './stars';
 import { canEmail, changePassword, forgotPassword, resetPassword } from './password';
 import { directRoutes, hiddenCircle, mayWrite } from './direct';
@@ -1318,6 +1318,7 @@ export default {
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
     await announceMoments(env);
     await clearStories(env);
+    await clearGhosts(env);
   },
 };
 

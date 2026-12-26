@@ -6,28 +6,33 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import CirclePicks from '../../components/CirclePicks';
 import EditButton from '../../components/EditButton';
+import Ghost from '../../components/Ghost';
 import { playableLink } from '../../components/LinkCard';
 import { Button, Confirm, Face, goBack, IconButton, T, TapAway } from '../../components/ui';
 import { Font, Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { addPublicPost, ApiError, getLink, postMessage, uploadMedia } from '../../data/api';
 import { useCircles } from '../../hooks/useCircles';
-import { setFeedSide, Side } from '../../lib/feedSide';
+import { setFeedSide, setLastSide, Side } from '../../lib/feedSide';
 import { editPhoto } from '../../lib/photoEditor';
 import { takePhoto } from '../../lib/startPhoto';
 import { useToast } from '../../providers/ToastProvider';
+
+const GHOST = [[1, '1 hour'], [24, '24 hours'], [72, '3 days'], [168, '1 week'], [0, 'Keep it']] as const;
 
 // Room to write, with everything else just above the keyboard. The line there says who will see it, and a tap changes that.
 // Sharing to circles comes later, from the post itself.
 export default function NewPost() {
   const { circle, side } = useLocalSearchParams<{ circle?: string; side?: Side }>();
   const { user } = useAuth();
-  const { circles } = useCircles();
+  const { circles, isLoading, error } = useCircles();
   const toast = useToast();
   const box = useRef<TextInput>(null);
   const [text, setText] = useState('');
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(takePhoto);
   const [wants, setWants] = useState<Side>(side === 'circles' ? 'circles' : 'everyone');
+  const [ghost, setGhost] = useState(0); // hours until it goes; 0 stays
+  const [haunting, setHaunting] = useState(false); // picking how long
   const [picked, setPicked] = useState<string[] | null>(circle ? [circle] : null); // null: all of them
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,6 +45,8 @@ export default function NewPost() {
   const to = (picked ?? circles.map((c) => c.id)).filter((id) => circles.some((c) => c.id === id));
   const only = to.length === 1 ? circles.find((c) => c.id === to[0])?.name : undefined;
   const who = everyone ? 'Everyone can see this' : only ? `Only ${only}` : !to.length ? 'Choose a circle' : to.length === circles.length ? `All ${to.length} of your circles` : `${to.length} of your circles`;
+  // Only once we are sure there are no circles; a slow connection must never turn a private post public.
+  useEffect(() => { if (!isLoading && !error && !circles.length && !circle) setWants('everyone'); }, [isLoading, error, circles.length, circle]);
   const started = Boolean(text.trim() || photo);
   const leave = () => (started ? setLeaving(true) : goBack());
 
@@ -69,7 +76,7 @@ export default function NewPost() {
       if (link) await getLink(link).catch(() => null);
       if (everyone) {
         const mediaId = photo ? (await uploadMedia(photo.uri, photo.mimeType || 'image/jpeg')).id : undefined;
-        const up = await addPublicPost({ text: words || undefined, mediaId, sensitive: Boolean(photo) && sensitive });
+        const up = await addPublicPost({ text: words || undefined, mediaId, sensitive: Boolean(photo) && sensitive, ghost: ghost || undefined });
         if (up.held) news = 'We’re checking your photo. It will show once someone has looked.';
         else if (up.sensitive && !sensitive) news = 'Posted, and blurred because it may upset some people';
       } else for (const id of to.filter((c) => !sent.current.includes(c))) {
@@ -79,7 +86,7 @@ export default function NewPost() {
         } else await postMessage(id, { type: 'text', text: words, postId });
         sent.current.push(id);
       }
-      setFeedSide(wants);
+      setFeedSide(wants); if (!circle) setLastSide(wants);
       if (router.canDismiss()) router.dismissAll(); // back out of whatever is open on top of the tabs
       router.navigate({ pathname: '/(tabs)/home', params: { side: wants, at: String(Date.now()) } });
       toast.show(news, 'success');
@@ -126,6 +133,7 @@ export default function NewPost() {
             </View>
           ) : <Pressable accessible={false} style={{ flex: 1, minHeight: 80 }} onPress={() => box.current?.focus()} />}
         </ScrollView>
+        {haunting && <TapAway label="Close ghost post" onClose={() => setHaunting(false)} />}
         {choosing && <TapAway label="Close who sees it" onClose={() => setChoosing(false)} />}
         </View>
         {choosing && (
@@ -135,7 +143,22 @@ export default function NewPost() {
             {!everyone && <View style={{ paddingHorizontal: 8, paddingVertical: 8 }}><CirclePicks which picked={to} onChange={setPicked} /></View>}
           </ScrollView>
         )}
-        <Pressable accessibilityRole="button" accessibilityLabel={circles.length ? `${who}. Change who sees it` : who} disabled={!circles.length || busy} onPress={() => { if (!choosing) Keyboard.dismiss(); setChoosing(!choosing); }} style={s.who}>
+        {haunting && everyone && (
+          <View style={[s.choices, { padding: 16, gap: 13 }]} accessibilityRole="radiogroup">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
+              <Ghost size={30} filled eyes="#1D1B21" />
+              <View style={{ flex: 1 }}><T as="label">Ghost post</T><T as="small" color={Ink.muted}>It disappears by itself, with its comments. Someone can still take a screenshot.</T></View>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {GHOST.map(([hours, name]) => (
+                <Pressable key={hours} accessibilityRole="radio" accessibilityLabel={hours ? `Gone after ${name}` : 'Keep it'} aria-checked={ghost === hours} onPress={() => { setGhost(hours); setHaunting(false); }} style={[s.mark, { marginLeft: 0, backgroundColor: ghost === hours ? Ink.text : '#2C2A33' }]}>
+                  <T as="label" color={ghost === hours ? Ink.white : Ink.text} style={{ fontSize: 15 }}>{name}</T>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
+        <Pressable accessibilityRole="button" accessibilityLabel={circles.length ? `${who}. Change who sees it` : who} disabled={!circles.length || busy} onPress={() => { if (!choosing) Keyboard.dismiss(); setHaunting(false); setChoosing(!choosing); }} style={s.who}>
           <Ionicons name={everyone ? 'globe-outline' : 'lock-closed'} size={everyone ? 18 : 16} color={Ink.accent} />
           <T as="label" color={Ink.accent} numberOfLines={1} style={{ flexShrink: 1, fontSize: 15 }}>{who}</T>
           {circles.length > 0 && <Ionicons name={choosing ? 'chevron-down' : 'chevron-up'} size={17} color={Ink.accent} />}
@@ -143,10 +166,16 @@ export default function NewPost() {
         <View style={s.tools}>
           <IconButton icon="image-outline" label="Choose a photo" size={26} disabled={busy} onPress={() => choose('library')} />
           <IconButton icon="camera-outline" label="Take a photo" size={27} disabled={busy} onPress={() => choose('camera')} />
+          {everyone && (
+            <Pressable accessibilityRole="button" accessibilityLabel={ghost ? `Ghost post, gone after ${GHOST.find(([h]) => h === ghost)![1]}. Change` : 'Make it a ghost post'} disabled={busy} onPress={() => { if (!haunting) Keyboard.dismiss(); setChoosing(false); setHaunting(!haunting); }} style={[s.ghost, ghost > 0 && { backgroundColor: Ink.text }]}>
+              <Ghost size={26} filled={ghost > 0} color={ghost ? Ink.white : Ink.text} eyes={Ink.text} />
+              {ghost > 0 && <T as="label" color={Ink.white} style={{ fontSize: 15 }}>{GHOST.find(([h]) => h === ghost)![1]}</T>}
+            </Pressable>
+          )}
           {photo && everyone && (
             <Pressable accessibilityRole="switch" accessibilityLabel="Sensitive photo" aria-checked={sensitive} disabled={busy} onPress={() => { setSensitive(!sensitive); if (!sensitive) toast.show('People will tap to see it', 'success'); }} style={[s.mark, sensitive && { backgroundColor: Ink.text }]}>
               <Ionicons name={sensitive ? 'eye-off' : 'eye-off-outline'} size={19} color={sensitive ? Ink.white : Ink.text} />
-              <T as="label" color={sensitive ? Ink.white : Ink.text} style={{ fontSize: 15 }}>Sensitive</T>
+              {!ghost && <T as="label" color={sensitive ? Ink.white : Ink.text} style={{ fontSize: 15 }}>Sensitive</T>}
             </Pressable>
           )}
           <View style={{ flex: 1 }} />
@@ -167,6 +196,7 @@ const s = StyleSheet.create({
   photo: { width: '100%', borderRadius: 22, backgroundColor: Ink.wash },
   refused: { flexDirection: 'row', gap: 11, padding: 15, borderRadius: 22, backgroundColor: '#1D1B21' },
   mark: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 42, paddingHorizontal: 14, marginLeft: 4, borderRadius: 21, backgroundColor: '#211F27' },
+  ghost: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minWidth: 44, minHeight: 42, borderRadius: 21, paddingHorizontal: 9 },
   drop: { position: 'absolute', top: 8, right: 8 },
   choices: { flexGrow: 0, maxHeight: 320, marginHorizontal: 12, marginBottom: 8, borderRadius: 24, backgroundColor: '#1D1B21' },
   option: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 58, paddingHorizontal: 8 },

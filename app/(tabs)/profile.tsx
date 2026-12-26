@@ -6,8 +6,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Button, Cover, Face, IconButton, T } from '../../components/ui';
 import FeedCard from '../../components/FeedCard';
+import Stars, { StarCard } from '../../components/Stars';
 import { SongRow } from '../../components/LinkCard';
 import Pull from '../../components/Pull';
+import { signName } from '../../constants/sky';
 import { Font, Ink } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { FeedItem, getMyMoments, getMyPosts, getYou, PastMoment, You } from '../../data/api';
@@ -105,6 +107,17 @@ export default function YouScreen() {
               <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16 }}>
                 <Button label="Edit profile" kind="quiet" onPress={() => router.push('/modal/edit-profile')} style={{ flex: 1, minHeight: 46 }} />
               </View>
+              {you?.stars ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`Your day: ${you.stars.line} Change your star sign`} onPress={() => router.push('/modal/sign')} style={({ pressed }) => [{ marginHorizontal: 16 }, pressed && { opacity: 0.85 }]}>
+                  <StarCard sign={you.stars.sign} title="Your day" note={`${signName(you.stars.sign)}, ${you.stars.day}`} line={you.stars.line} />
+                </Pressable>
+              ) : you && (
+                <Pressable accessibilityRole="button" onPress={() => router.push('/modal/sign')} style={({ pressed }) => [s.sign, pressed && { opacity: 0.8 }]}>
+                  <Stars sign="leo" width={46} />
+                  <View style={{ flex: 1 }}><T as="label">Add your star sign</T><T as="small" color={Ink.muted}>A funny line for you every day</T></View>
+                  <Ionicons name="chevron-forward" size={18} color={Ink.muted} />
+                </Pressable>
+              )}
               {circles.length > 0 && (
                 <View style={{ gap: 11 }}>
                   <T as="heading" style={{ paddingHorizontal: 16 }}>Your circles</T>
@@ -144,6 +157,7 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingLeft: 18, paddingRight: 8 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16 },
   pencil: { position: 'absolute', right: -2, bottom: -2, width: 30, height: 30, borderRadius: 15, backgroundColor: Ink.accent, borderWidth: 3, borderColor: Ink.white, alignItems: 'center', justifyContent: 'center' },
+  sign: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, marginHorizontal: 16, paddingHorizontal: 16, borderRadius: 24, backgroundColor: '#1D1B21' },
   counts: { flexDirection: 'row', gap: 10, paddingHorizontal: 18 },
   circle: { width: 66, height: 66, borderRadius: 33, overflow: 'hidden' },
   tabs: { flexDirection: 'row', paddingHorizontal: 8 },

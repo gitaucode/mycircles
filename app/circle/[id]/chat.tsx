@@ -6,6 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { Action, ActionMenu, Backdrop, Button, Cluster, glass, Face, goBack, IconButton, T, TapAway } from '../../../components/ui';
+import { StarCard } from '../../../components/Stars';
+import { SKY } from '../../../constants/sky';
 import SharedPost, { SHARED } from '../../../components/SharedPost';
 import LinkCard, { openLink, playableLink, trimLink } from '../../../components/LinkCard';
 import VoiceNote, { clock } from '../../../components/VoiceNote';
@@ -91,6 +93,8 @@ function Bubble({ m, own, me, alone, onHold, onPhoto, onReact }: { m: Row; own: 
         {m.memoryCaption ? <T style={{ maxWidth: 236, paddingHorizontal: 6, paddingTop: 6 }}>{m.memoryCaption}</T> : null}
       </Pressable>
     );
+  } else if (m.stars && SKY[m.stars]) {
+    content = <Pressable accessibilityRole="button" accessibilityLabel={`Today’s stars: ${m.text}`} onLongPress={onHold} onPress={() => router.push(`/stars/${m.circleId}`)}><StarCard sign={m.stars} title="Today’s stars" line={m.text ?? ''} style={{ width: 264, borderWidth: 1, borderColor: '#34313B' }} /></Pressable>;
   } else {
     const link = m.type === 'text' ? playableLink(m.text) : undefined;
     const words = link ? (m.text ?? '').replace(link, '').replace(/\s{2,}/g, ' ').trim() : m.sharedPost && m.text === SHARED ? '' : m.text ?? ''; // the card stands in for the link

@@ -3,6 +3,7 @@ import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import FeedCard from '../../components/FeedCard';
+import { SignChip, StarCard } from '../../components/Stars';
 import { ActionMenu, Button, Face, goBack, IconButton, T } from '../../components/ui';
 import { Ink } from '../../constants/theme';
 import { addCircleMember, ApiError, getPerson, PublicPost } from '../../data/api';
@@ -61,7 +62,10 @@ export default function PersonScreen() {
               <Face face={person.face} size={116} />
               <View style={{ alignItems: 'center', gap: 4 }}>
                 <T as="title" style={{ textAlign: 'center' }}>{person.name}</T>
-                <T color={Ink.muted}>{person.username}</T>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 9 }}>
+                  <T color={Ink.muted}>{person.username}</T>
+                  {person.stars && <SignChip sign={person.stars.sign} />}
+                </View>
                 {person.bio ? <T color={Ink.soft} style={{ textAlign: 'center', maxWidth: 340, marginTop: 6 }}>{person.bio}</T> : null}
                 {page.together.length > 0 && <T as="small" style={{ textAlign: 'center', marginTop: 6 }}>You are both in {page.together.join(', ')}</T>}
               </View>
@@ -72,6 +76,7 @@ export default function PersonScreen() {
                     {circles.length > 0 && <Button label="Invite" icon="person-add-outline" kind="quiet" onPress={() => setInviting(true)} style={{ flex: 1, maxWidth: 220 }} />}
                   </View>
                 )}
+              {person.stars && <StarCard sign={person.stars.sign} title={page.mine ? 'Your day' : `${first}’s day`} note={person.stars.day} line={person.stars.line} style={{ alignSelf: 'stretch' }} />}
             </View>
           }
           ListEmptyComponent={<T color={Ink.muted} style={{ textAlign: 'center', padding: 20 }}>{page.mine ? 'You have' : `${first} has`} not posted anything for everyone yet.</T>} />

@@ -1,5 +1,6 @@
 // Everything on Home, plus Music and Watch. All of it comes from the circles you are in, and nowhere else.
 import type { Env } from './index';
+import { starsOf } from './stars';
 import { listPosts } from './public';
 import { HAS_LINK, isMusic, linkIn, LinkInfo, savedLinks } from './links';
 import { phaseOf, PLAN_WITH_COUNTS, readTimes, MomentPlan } from './moments';
@@ -461,7 +462,7 @@ async function you(userId: string, origin: string, env: Env): Promise<Response> 
     ...said.flatMap((row) => { const info = known.get(linkIn(row.text) ?? ''); return info && isMusic(info) ? [{ ...info, at: isoTime(row.created_at), plan: undefined }] : []; }),
   ].sort((a, b) => (a.at < b.at ? 1 : -1)).filter((song, i, all) => all.findIndex((other) => other.url === song.url) === i).slice(0, 50);
   return json({
-    counts, songs, posts,
+    counts, songs, posts, stars: starsOf((await env.DB.prepare('SELECT id, sign FROM users WHERE id = ?').bind(userId).first<{ id: string; sign: string | null }>())!),
     upcoming: plans.map((p) => ({ id: p.id, circleId: p.circle_id, circleName: p.circle_name, title: p.title, location: p.location, startsAt: p.starts_at, phase: phaseOf(p), going: p.going, needed: p.needed, hasSong: Boolean(p.song) })),
   });
 }

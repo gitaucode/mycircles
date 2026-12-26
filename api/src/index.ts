@@ -1,6 +1,7 @@
 // ─── Environment ─────────────────────────────────────────────────────────────
 
 import { publicRoutes, canShare } from './public';
+import { cardFor, isSign, sharedToday, starRoutes } from './stars';
 import { canEmail, changePassword, forgotPassword, resetPassword } from './password';
 import { directRoutes, hiddenCircle, mayWrite } from './direct';
 import { refuses } from './photos';
@@ -68,7 +69,7 @@ type UserRow = {
   avatar_id: string | null;
   photo_media_id: string | null;
   findable?: number;
-  is_admin?: number;
+  is_admin?: number; sign?: string | null;
 };
 
 type PlanRow = {
@@ -152,7 +153,7 @@ async function mapCircle(row: CircleRow, viewerId: string, origin: string, env: 
 
 // The signed-in user's own profile (includes email).
 async function mapMe(user: UserRow, origin: string, env: Env) {
-  return { ...(await mapPerson(user, origin, env)), email: user.email, findable: user.findable !== 0, admin: Boolean(user.is_admin) };
+  return { ...(await mapPerson(user, origin, env)), email: user.email, findable: user.findable !== 0, admin: Boolean(user.is_admin), sign: user.sign ?? undefined };
 }
 
 // What other people may see. Never include email here.
@@ -165,7 +166,7 @@ async function mapPerson(user: UserRow, origin: string, env: Env) {
   };
 }
 
-const USER_COLUMNS = 'id, name, username, email, initials, avatar_gradient_index, bio, avatar_id, photo_media_id, findable, is_admin';
+const USER_COLUMNS = 'id, name, username, email, initials, avatar_gradient_index, bio, avatar_id, photo_media_id, findable, is_admin, sign';
 const USERNAME_RULE = /^[a-z0-9_]{3,24}$/;
 const initialsOf = (name: string) =>
   name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -264,7 +265,7 @@ async function getMe(userId: string, origin: string, env: Env): Promise<Response
 
 async function updateMe(request: Request, userId: string, env: Env): Promise<Response> {
   const body = await request.json() as {
-    name?: string; bio?: string; username?: string; avatarId?: string; photoMediaId?: string | null; findable?: boolean;
+    name?: string; bio?: string; username?: string; avatarId?: string; photoMediaId?: string | null; findable?: boolean; sign?: string | null;
   };
   const updates: string[] = [];
   const values: unknown[] = [];
@@ -272,6 +273,10 @@ async function updateMe(request: Request, userId: string, env: Env): Promise<Res
 
   if (body.name?.trim()) { set('name', body.name.trim()); set('initials', initialsOf(body.name)); }
   if (typeof body.findable === 'boolean') set('findable', body.findable ? 1 : 0);
+  if (body.sign !== undefined) {
+    if (body.sign !== null && !isSign(body.sign)) return badRequest('Unknown sign');
+    set('sign', body.sign);
+  }
   if (body.bio !== undefined) set('bio', body.bio || null);
   if (body.avatarId !== undefined) {
     if (!/^avatar_\d+$/.test(body.avatarId)) return badRequest('Unknown avatar');
@@ -870,8 +875,16 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
   if (!isMember) return unauthorized();
 
   const body = await request.json() as {
-    type?: string; text?: string; voiceDuration?: string; memoryCaption?: string; mediaId?: string; replyTo?: string; storyId?: string; postId?: string; sharedPost?: string;
+    type?: string; text?: string; voiceDuration?: string; memoryCaption?: string; mediaId?: string; replyTo?: string; storyId?: string; postId?: string; sharedPost?: string; stars?: boolean;
   };
+  let stars: string | null = null;
+  if (body.stars) { // today's card: the words are ours, never whatever the app sends
+    const card = await cardFor(circleId, userId, env);
+    if (!card) return json({ message: 'There is no card for this circle today' }, { status: 409 });
+    if (await sharedToday(circleId, env)) return json({ message: 'Today’s card is already in the chat' }, { status: 409 });
+    stars = card.sign;
+    body.type = 'text'; body.text = card.line; body.sharedPost = body.storyId = body.postId = body.mediaId = body.replyTo = undefined;
+  }
   if (!body.type) return badRequest('Message type is required');
   if (!['text', 'voice', 'memory'].includes(body.type)) return badRequest('Unknown message type');
   if (body.type === 'text' && !body.text?.trim()) return badRequest('Text is required');
@@ -894,8 +907,8 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
 
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    `INSERT INTO messages (id, circle_id, sender_id, type, text, voice_duration, memory_caption, media_id, reply_to, story_by, story_text, post_id, shared_post, seq)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(seq), 0) + 1 FROM messages`
+    `INSERT INTO messages (id, circle_id, sender_id, type, text, voice_duration, memory_caption, media_id, reply_to, story_by, story_text, post_id, shared_post, stars, seq)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(seq), 0) + 1 FROM messages`
   ).bind(
     id, circleId, userId, body.type,
     body.text?.trim() ?? null,
@@ -907,6 +920,7 @@ async function sendMessage(request: Request, circleId: string, userId: string, e
     story?.text?.slice(0, 140) ?? null,
     typeof body.postId === 'string' && /^[\w-]{8,64}$/.test(body.postId) ? body.postId : null,
     body.sharedPost ?? null,
+    stars,
   ).run();
 
   const row = await env.DB.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).bind(id).first<MessageRow>();
@@ -1385,6 +1399,9 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
 
     const shared = await publicRoutes(request, path, url, userId, env, ctx) ?? await social(request, path, url, userId, env, ctx);
     if (shared) return shared;
+
+    const card = await starRoutes(request, path, userId, url.origin, env);
+    if (card) return card;
 
     // Messages
     const reactMatch = path.match(/^\/messages\/([^/]+)\/reaction$/);

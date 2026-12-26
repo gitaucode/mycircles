@@ -1,3 +1,4 @@
+import type { Sign } from '../constants/sky';
 import { Circle, Face } from './mockData';
 import { getAuthToken } from './authStorage';
 
@@ -41,6 +42,7 @@ export type AuthUser = {
   bio?: string | null;
   findable?: boolean;
   admin?: boolean;
+  sign?: Sign;
 };
 
 export type AuthResponse = {
@@ -136,6 +138,7 @@ export function updateMe(input: {
   username?: string;
   avatarId?: string;
   photoMediaId?: string | null;
+  sign?: Sign | null;
 }): Promise<AuthUser> {
   return request<AuthUser>('/users/me', {
     method: 'PATCH',
@@ -303,6 +306,7 @@ export type ChatMessage = {
   mediaUrl?: string;
   planId?: string;
   sharedPost?: string; // a public post passed on to this circle
+  stars?: Sign; // today's card, passed on to the chat
   replyTo?: { id: string; name: string; type: string; text?: string };
   story?: { userId: string; name: string; text?: string };
   reactions: Reaction[];
@@ -315,7 +319,7 @@ export function getMessages(circleId: string, afterSeq?: number, limit = 50): Pr
 }
 
 export function postMessage(circleId: string, input: {
-  type: string; text?: string; memoryCaption?: string; mediaId?: string; voiceDuration?: string; replyTo?: string; storyId?: string; postId?: string; sharedPost?: string;
+  type: string; text?: string; memoryCaption?: string; mediaId?: string; voiceDuration?: string; replyTo?: string; storyId?: string; postId?: string; sharedPost?: string; stars?: true;
 }): Promise<ChatMessage> {
   return request<ChatMessage>(`/circles/${circleId}/messages`, { method: 'POST', body: JSON.stringify(input) });
 }
@@ -446,7 +450,8 @@ export const getFeed = (before: string) => request<FeedPage>(`/feed?before=${enc
 // Reaching past your circles.
 export type PublicPage = { items: PublicPost[]; next: string | null };
 export type PostComment = { id: string; at: string; text: string; mine: boolean; from: Person };
-export type OpenPerson = Person & { username: string; bio?: string };
+export type DayStars = { sign: Sign; line: string; day: string };
+export type OpenPerson = Person & { username: string; bio?: string; stars?: DayStars };
 export type FoundCircle = { id: string; name: string; about?: string; people: number; state: 'in' | 'asked' | 'out'; gradientIndex: number; coverUri?: string };
 export type JoinAsk = { circleId: string; circleName: string; at: string; from: OpenPerson };
 export type OpenReport = { id: string; kind: 'message' | 'post' | 'comment' | 'person'; reason: string; text?: string; at: string; against: number; hidden: boolean; canRemove: boolean; canBlur?: boolean; name: string; photoUri?: string };
@@ -484,9 +489,16 @@ export const getWatch = () => request<WatchItem[]>('/watch');
 export const getMyMoments = () => request<PastMoment[]>('/moments/mine');
 
 export type Upcoming = { id: string; circleId: string; circleName: string; title: string; location: string; startsAt: string; phase: Phase; going: number; needed: number; hasSong: boolean };
-export type You = { counts: { circles: number; plans: number; photos: number }; upcoming: Upcoming[]; posts: FeedPage; songs: (LinkInfo & { at: string; plan?: string })[] };
+export type You = { stars?: DayStars; counts: { circles: number; plans: number; photos: number }; upcoming: Upcoming[]; posts: FeedPage; songs: (LinkInfo & { at: string; plan?: string })[] };
 export const getYou = () => request<You>('/you');
 export const getMyPosts = (before: string) => request<FeedPage>(`/you/posts?before=${encodeURIComponent(before)}`);
+
+// ─── Today's stars ────────────────────────────────────────────────────────────
+// `card` is null until you and at least one more person here have picked a sign, or when the circle has it switched off.
+export type CircleStars = { off: boolean; day: string; shared: boolean; card: { sign: Sign; line: string; people: (Person & { sign: Sign; line: string })[] } | null };
+export const getStars = (circleId: string) => request<CircleStars>(`/circles/${circleId}/stars`);
+export const setStarsOff = (circleId: string, off: boolean) => request<{ off: boolean }>(`/circles/${circleId}/stars`, { method: 'PUT', body: JSON.stringify({ off }) });
+export const shareStars = (circleId: string) => postMessage(circleId, { type: 'text', stars: true });
 
 // ─── Private chats ────────────────────────────────────────────────────────────
 // `asked`: you wrote first and they have not said yes. `asks`: they wrote to you. `gone`: their account was deleted.

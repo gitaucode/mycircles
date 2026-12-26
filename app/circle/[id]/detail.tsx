@@ -8,7 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Action, ActionMenu, Backdrop, Button, Confirm, Cover, glass, Face, Field, goBack, IconButton, T } from '../../../components/ui';
 import { Font, Ink } from '../../../constants/theme';
 import {
-  addCircleMember, AuthUser, Member, removeMember, CircleDetails, deleteCircle, getCircleDetails, getHome, Home,
+  addCircleMember, AuthUser, Member, removeMember, CircleDetails, deleteCircle, CircleStars, getCircleDetails, getHome, getStars, Home, setStarsOff,
   inviteLinkFor, searchUsers, setListing, setModerator,
 } from '../../../data/api';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -17,6 +17,7 @@ import { startPost } from '../../../lib/startPhoto';
 import { useCircles } from '../../../hooks/useCircles';
 import Pull from '../../../components/Pull';
 import JoinAsks from '../../../components/JoinAsks';
+import { GOLD, StarCard } from '../../../components/Stars';
 import WhosFree from '../../../components/WhosFree';
 import Plans from '../../../components/Plans';
 import Toggle from '../../../components/Toggle';
@@ -84,7 +85,9 @@ export default function CircleScreen() {
   const [free, setFree] = useState<Home | null>(null); // who said they are free, here
   const loadFree = useCallback(() => getHome().then((h) => setFree({ ...h, free: h.free.filter((f) => f.circleId === id), plans: [] })).catch(() => {}), [id]);
   const unread = circle?.unreadCount ?? 0;
-  useFocusEffect(useCallback(() => { load(); loadFree(); }, [load, loadFree])); // also after changing your profile here
+  const [stars, setStars] = useState<CircleStars | null>(null);
+  const loadStars = useCallback(() => getStars(id).then(setStars).catch(() => {}), [id]);
+  useFocusEffect(useCallback(() => { load(); loadFree(); loadStars(); }, [load, loadFree, loadStars])); // also after changing your profile here
 
   async function leave() {
     setBusy(true);
@@ -114,7 +117,7 @@ export default function CircleScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: Ink.white }}>
       <Backdrop circle={circle} dim={0.6} />
-      <Pull under onRefresh={() => { setTick((n) => n + 1); refresh(); loadFree(); return load(); }}>
+      <Pull under onRefresh={() => { setTick((n) => n + 1); refresh(); loadFree(); loadStars(); return load(); }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
         <View style={{ height: Math.min(460, height * 0.52) }}>
           <Cover circle={circle} />
@@ -139,6 +142,17 @@ export default function CircleScreen() {
           </View>
           {unread ? <View style={s.count}><T style={{ fontSize: 13, lineHeight: 17, fontFamily: Font.strong }}>{unread > 99 ? '99+' : unread}</T></View> : <Ionicons name="chevron-forward" size={20} color={Ink.soft} />}
         </Pressable>
+        {stars?.card && (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Today’s stars: ${stars.card.line} See everyone’s`} onPress={() => router.push(`/stars/${id}`)} style={({ pressed }) => [s.stars, pressed && { opacity: 0.85 }]}>
+            <StarCard sign={stars.card.sign} title="Today’s stars" line={stars.card.line}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                {stars.card.people.slice(0, 5).map((p, i) => <View key={p.id} style={{ marginLeft: i ? -9 : 0 }}><Face face={p.face} size={32} edge="#1D1B21" /></View>)}
+                <T as="label" color={GOLD} style={{ flex: 1, textAlign: 'right', fontSize: 15 }}>See everyone’s</T>
+                <Ionicons name="chevron-forward" size={17} color={GOLD} />
+              </View>
+            </StarCard>
+          </Pressable>
+        )}
         <View style={[s.tabs, glass]}>
           {['Plans', 'Moments', 'People'].map((name) => (
             <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected: tab === name }} onPress={() => setTab(name)}
@@ -166,6 +180,12 @@ export default function CircleScreen() {
               {runs && <JoinAsks key={tick} circleId={id} onAnswered={() => { load(); refresh(); }} />}
               <Invite id={id} name={circle?.name ?? ''} token={details?.inviteToken} memberIds={members.map((m) => m.id)} />
               {owner && details && <Listing id={id} listed={Boolean(details.listed)} about={details.about ?? ''} />}
+              {runs && stars && (
+                <View style={[s.card, glass]}>
+                  <Toggle label="Today’s stars" on={!stars.off} note="A funny card each day, about people here who picked a star sign."
+                    onChange={async (on) => { setStars({ ...stars, off: !on }); try { await setStarsOff(id, !on); } catch (e: any) { toast.show(e?.message ?? 'Not saved. Try again.', 'error'); } loadStars(); }} />
+                </View>
+              )}
               <View style={[s.card, glass]}>
                 <T as="heading">Who's here</T>
                 {failed && <Button label="Could not load. Try again" kind="glass" onPress={load} />}
@@ -294,6 +314,7 @@ const s = StyleSheet.create({
   heroBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 14 },
   heroWords: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', gap: 4, paddingHorizontal: 24, paddingBottom: 20 },
   chat: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 68, marginHorizontal: 16, marginTop: 10, marginBottom: 14, padding: 10, paddingRight: 16, borderRadius: 34, backgroundColor: 'rgba(46,42,54,0.82)' },
+  stars: { marginHorizontal: 16, marginBottom: 14 },
   bubble: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: Ink.text },
   count: { minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: Ink.accent },
   tabs: { flexDirection: 'row', alignSelf: 'center', borderRadius: 27, padding: 4 },

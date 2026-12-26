@@ -3,6 +3,7 @@
 // One rule runs through this file. A person can have a different name inside a circle, and nothing here may connect the two.
 // So people are known here by username, and their internal id is never sent.
 import type { Env } from './index';
+import { starsOf } from './stars';
 import { linkIn, LinkInfo, savedLinks } from './links';
 import { oneCirclePost } from './social';
 import { dropPhoto, flagPerson, HELD, lookAt, refuses, REFUSED, Verdict } from './photos';
@@ -25,8 +26,8 @@ async function person(row: FaceRow, origin: string, env: Env) {
 const apart = (who: string) => `NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ?1 AND b.blocked_id = ${who}) OR (b.blocker_id = ${who} AND b.blocked_id = ?1))`;
 
 const byUsername = (name: string, viewer: string, env: Env) => env.DB.prepare(
-  `SELECT u.id, u.bio, ${FACE} FROM users u WHERE u.username = ?2 AND u.password_hash IS NOT NULL AND ${apart('u.id')}`
-).bind(viewer, `@${name.toLowerCase().replace(/^@/, '')}`).first<FaceRow & { id: string; bio: string | null }>();
+  `SELECT u.id, u.bio, u.sign, ${FACE} FROM users u WHERE u.username = ?2 AND u.password_hash IS NOT NULL AND ${apart('u.id')}`
+).bind(viewer, `@${name.toLowerCase().replace(/^@/, '')}`).first<FaceRow & { id: string; bio: string | null; sign: string | null }>();
 
 // ─── Posts ────────────────────────────────────────────────────────────────────
 
@@ -184,7 +185,7 @@ async function personPage(name: string, before: string, userId: string, origin: 
        AND NOT EXISTS (SELECT 1 FROM circle_identities WHERE circle_id = c.id AND user_id = ?2) ORDER BY c.name LIMIT 5`
   ).bind(userId, them.id).all<{ name: string }>();
   return json({
-    person: { ...(await person(them, origin, env)), bio: them.bio ?? undefined }, mine: them.id === userId,
+    person: { ...(await person(them, origin, env)), bio: them.bio ?? undefined, stars: starsOf(them) }, mine: them.id === userId,
     together: them.id === userId ? [] : together.map((c) => c.name), posts: await listPosts(userId, before, origin, env, them.id),
   });
 }

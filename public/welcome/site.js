@@ -22,4 +22,24 @@
       else if(!now){clearTimeout(timer);timer=0;slot.classList.remove('gone')}
     },{threshold:[0,.9]}).observe(slot);
   }
+  // tap a circle to bring it to the front, like swiping
+  var cards=d.getElementById('cards');
+  if(cards)cards.addEventListener('click',function(e){var c=e.target.closest('li');if(c)cards.scrollTo({left:c.offsetLeft-parseFloat(getComputedStyle(cards).paddingLeft),behavior:still?'auto':'smooth'})});
+  // say Me too, and watch it become a plan
+  var too=d.getElementById('too');
+  if(too)too.addEventListener('click',function(){
+    var free=d.getElementById('free'),on=d.getElementById('on');
+    if(free.classList.contains('yes')){free.classList.remove('yes','set');too.textContent='Me too';on.textContent='2 in. It needs 5.';return}
+    free.classList.add('yes');too.textContent='You’re in';too.disabled=true;
+    setTimeout(function(){free.classList.add('set');on.textContent='It’s on. See you at 19:30.';too.textContent='Do that again';too.disabled=false},still?0:1500);
+  });
+  // the story plays by itself while you look at it; tap for the next one
+  var tale=d.getElementById('tale');
+  if(tale){
+    var at=0,turn=0,held=0,seen=0,sets=['.pics img','.bars i','.who2 p'].map(function(q){return tale.querySelectorAll(q)}),stop=d.getElementById('pause');
+    var play=function(){clearTimeout(turn);var go=seen&&!held&&!still;tale.classList.toggle('run',!!seen);tale.classList.toggle('held',!!held);if(go)turn=setTimeout(function(){show(at+1)},5000)};
+    var show=function(n){at=n%3;sets.forEach(function(l){l.forEach(function(x,i){x.classList.toggle('now',i===at);x.classList.toggle('past',i<at)})});play()};
+    tale.addEventListener('click',function(e){if(e.target===stop){held=!held;stop.textContent=held?'Play':'Pause';if(held){play()}else show(at+1)}else show(at+1)});
+    if('IntersectionObserver'in window)new IntersectionObserver(function(e){seen=e[e.length-1].isIntersecting;play()},{threshold:.4}).observe(tale);
+  }
 })();

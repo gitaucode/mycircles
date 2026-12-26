@@ -36,10 +36,12 @@
   // the story plays by itself while you look at it; tap for the next one
   var tale=d.getElementById('tale');
   if(tale){
-    var at=0,turn=0,held=0,seen=0,sets=['.pics img','.bars i','.who2 p'].map(function(q){return tale.querySelectorAll(q)}),stop=d.getElementById('pause');
+    var at=0,turn=0,held=0,seen=0,sets=['.pics img','.bars i','.who2 p','.by3 button'].map(function(q){return tale.querySelectorAll(q)}),stop=d.getElementById('pause');
     var play=function(){clearTimeout(turn);var go=seen&&!held&&!still;tale.classList.toggle('run',!!seen);tale.classList.toggle('held',!!held);if(go)turn=setTimeout(function(){show(at+1)},5000)};
     var show=function(n){at=n%3;sets.forEach(function(l){l.forEach(function(x,i){x.classList.toggle('now',i===at);x.classList.toggle('past',i<at)})});play()};
-    tale.addEventListener('click',function(e){if(e.target===stop){held=!held;stop.textContent=held?'Play':'Pause';if(held){play()}else show(at+1)}else show(at+1)});
-    if('IntersectionObserver'in window)new IntersectionObserver(function(e){seen=e[e.length-1].isIntersecting;play()},{threshold:.4}).observe(tale);
+    stop.addEventListener('click',function(e){e.stopPropagation();held=!held;stop.textContent=held?'Play':'Pause';if(held)play();else show(at+1)});
+    d.getElementById('scr').addEventListener('click',function(){show(at+1)});
+    sets[3].forEach(function(x,i){x.addEventListener('click',function(){show(i)})});
+    if('IntersectionObserver'in window)new IntersectionObserver(function(e){seen=e[e.length-1].isIntersecting;play()},{threshold:.4}).observe(d.getElementById('scr'));
   }
 })();

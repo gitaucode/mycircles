@@ -1,3 +1,5 @@
+import { MiniPlayer } from '../../components/Songs';
+import { shareSong } from '../../lib/pickSong';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router, Tabs } from 'expo-router';
@@ -33,6 +35,7 @@ function TabBar({ state, navigation }: any) {
   const actions: Action[] = [
     { label: 'New post', icon: 'create-outline', onPress: () => startPost() },
     { label: 'Add to a story', icon: 'aperture-outline', onPress: () => router.push('/modal/new-story') },
+    { label: 'Share a song', icon: 'musical-notes-outline', onPress: () => shareSong() },
     { label: "Say you're free", icon: 'hand-left-outline', onPress: () => router.push('/modal/free') },
     { label: 'Start a plan', icon: 'calendar-outline', onPress: () => router.push('/modal/new-plan') },
   ];
@@ -55,6 +58,7 @@ function TabBar({ state, navigation }: any) {
   };
   return (
     <View style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <MiniPlayer style={s.mini} />
       <View style={s.bar} accessibilityRole="tablist">
         {TABS.slice(0, 2).map(tab)}
         <Pressable accessibilityRole="button" accessibilityLabel="Add something" onPress={add} style={({ pressed }) => [s.add, pressed && { opacity: 0.8 }]}>
@@ -82,6 +86,7 @@ export default function TabsLayout() {
 
 const s = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingTop: 7, backgroundColor: Ink.bar, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Ink.pressed },
+  mini: { position: 'absolute', bottom: '100%', marginBottom: 9, left: 10, right: 10, maxWidth: 460, marginHorizontal: 'auto', elevation: 6, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
   bar: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 480, height: 56, paddingHorizontal: 8 },
   tab: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center', gap: 3 },
   add: { width: 50, height: 50, borderRadius: 25, backgroundColor: Ink.accent, alignItems: 'center', justifyContent: 'center', marginHorizontal: 4 },

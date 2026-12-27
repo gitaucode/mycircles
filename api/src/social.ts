@@ -3,7 +3,7 @@ import { wipe } from './files';
 import type { Env } from './index';
 import { clock, starsOf } from './stars';
 import { listPosts } from './public';
-import { HAS_LINK, isMusic, linkIn, LinkInfo, savedLinks } from './links';
+import { HAS_LINK, isMusic, linkIn, LinkInfo, lookUp, savedLinks } from './links';
 import { phaseOf, PLAN_WITH_COUNTS, readTimes, MomentPlan } from './moments';
 import {
   badRequest, identity, isCircleMember, isoTime, json, mediaUrl, notFound, notifyCircleMembers, PERSON, postNotice, Reaction, reactionsFor,
@@ -28,7 +28,7 @@ const unblocked = (who: string) => `NOT EXISTS (SELECT 1 FROM blocks b WHERE b.b
 type StoryRow = FaceRow & {
   id: string; circle_id: string; circle_name: string; kind: 'photo' | 'text' | 'free'; media_id: string | null; text: string | null; tone: number;
   date_label: string | null; time_label: string | null; starts_at: string | null; opens_at: string | null; reveals_at: string | null; needed: number | null;
-  created_at: string; plan_id: string | null; seen: number;
+  created_at: string; plan_id: string | null; seen: number; song: string | null;
 };
 // Live stories this person may see: shared with a circle they are in, by someone still in it whom they have not blocked.
 const STORIES = `SELECT s.*, sc.circle_id, sc.plan_id, c.name AS circle_name, ${FACE},
@@ -60,6 +60,7 @@ async function mapStory(row: StoryRow, joined: Awaited<ReturnType<typeof person>
   return {
     id: row.id, circleId: row.circle_id, circleName: row.circle_name, kind: row.kind, text: row.text ?? undefined, tone: row.tone,
     photoUri: row.media_id ? await mediaUrl(row.media_id, origin, env) : undefined,
+    song: row.song ? JSON.parse(row.song) as LinkInfo : undefined,
     from: await person(row, origin, env), mine: row.user_id === userId, seen: Boolean(row.seen) || row.user_id === userId, at: row.created_at,
     free: row.kind === 'free' ? {
       startsAt: row.starts_at, needed: row.needed ?? 2,
@@ -70,7 +71,7 @@ async function mapStory(row: StoryRow, joined: Awaited<ReturnType<typeof person>
 
 async function addStory(request: Request, userId: string, env: Env, ctx: ExecutionContext): Promise<Response> {
   const body = await request.json() as {
-    kind?: string; mediaId?: string; text?: string; tone?: number; circleIds?: string[]; needed?: number;
+    kind?: string; mediaId?: string; text?: string; song?: string; tone?: number; circleIds?: string[]; needed?: number;
     date?: string; time?: string; startsAt?: string; opensAt?: string; revealsAt?: string;
   };
   const circles = Array.isArray(body.circleIds) ? [...new Set(body.circleIds.filter((id) => typeof id === 'string'))] : [];
@@ -96,22 +97,29 @@ async function addStory(request: Request, userId: string, env: Env, ctx: Executi
     ).bind(body.mediaId ?? '', userId).first();
     if (!owned) return badRequest('Upload the photo first');
   } else if (body.kind === 'text') {
-    if (!text) return badRequest('Write something first');
+    if (!text && !body.song) return badRequest('Write something first');
   } else if (body.kind === 'free') {
     times = readTimes(body);
     if (!times || Date.parse(times.starts) > now + 8 * DAY) return badRequest('Choose a time in the next few days');
     expires = Date.parse(times.reveals);
   } else return badRequest('Unknown kind of story');
 
+  let song: LinkInfo | null = null;
+  if (typeof body.song === 'string' && body.kind !== 'free') {
+    const info = await lookUp(body.song, userId, env);
+    if (info === 'busy') return json({ message: 'Too many songs at once. Wait a minute, then try again.' }, { status: 429 });
+    if (!info || info.service !== 'apple' || !info.isSong) return badRequest('Could not find that song. Try another one.');
+    song = info;
+  }
   const id = crypto.randomUUID();
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO stories (id, user_id, kind, media_id, text, tone, date_label, time_label, starts_at, opens_at, reveals_at, needed, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO stories (id, user_id, kind, media_id, text, tone, date_label, time_label, starts_at, opens_at, reveals_at, needed, created_at, expires_at, song)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(id, userId, body.kind, body.kind === 'photo' ? body.mediaId! : null, text || null, Math.abs(Math.floor(Number(body.tone) || 0)) % 8,
       times ? String(body.date ?? '').trim().slice(0, 40) : null, times ? String(body.time ?? '').trim().slice(0, 20) : null,
       times?.starts ?? null, times?.opens ?? null, times?.reveals ?? null, times ? Math.max(2, Math.min(20, Math.floor(Number(body.needed) || 2))) : null,
-      new Date(now).toISOString(), new Date(expires).toISOString()),
+      new Date(now).toISOString(), new Date(expires).toISOString(), song ? JSON.stringify(song) : null),
     ...circles.map((circle) => env.DB.prepare('INSERT INTO story_circles (story_id, circle_id) VALUES (?, ?)').bind(id, circle)),
   ]);
   if (times) {

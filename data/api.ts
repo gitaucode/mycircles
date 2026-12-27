@@ -423,7 +423,7 @@ export function removePlanSong(planId: string): Promise<{ ok: boolean }> {
 
 export type Person = { id: string; name: string; face: Face };
 export type StoryItem = {
-  id: string; circleId: string; circleName: string; kind: 'photo' | 'text' | 'free'; text?: string; tone: number; photoUri?: string;
+  id: string; circleId: string; circleName: string; kind: 'photo' | 'text' | 'free'; text?: string; tone: number; photoUri?: string; song?: LinkInfo;
   from: Person; mine: boolean; seen: boolean; at: string; seenBy?: string[];
   free?: { startsAt: string; needed: number; joined: Person[]; planId?: string; going: boolean };
 };
@@ -481,7 +481,7 @@ export const seeStory = (id: string, circleId: string) => post<{ ok: boolean }>(
 export const deleteStory = (id: string) => request<{ ok: boolean }>(`/stories/${id}`, { method: 'DELETE' });
 export const joinFree = (id: string, circleId: string, going: boolean) => post<{ ok: boolean; planId?: string }>(`/stories/${id}/join`, { circleId, going });
 export const addStory = (input: {
-  kind: StoryItem['kind']; circleIds: string[]; text?: string; mediaId?: string; tone?: number; needed?: number;
+  kind: StoryItem['kind']; circleIds: string[]; text?: string; mediaId?: string; song?: string; tone?: number; needed?: number;
   date?: string; time?: string; startsAt?: string; opensAt?: string; revealsAt?: string;
 }) => post<{ id: string }>('/stories', input);
 export const getPlaylist = (circleId: string) => request<{ songs: Track[]; top?: Track; lastWeek?: Track }>(`/circles/${circleId}/music`);

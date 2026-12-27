@@ -1,3 +1,4 @@
+import { hush, onHush } from '../lib/quiet';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,10 +18,13 @@ export default function VoiceNote({ url, durationMs, color, track }: { url?: str
     if (status.didJustFinish) { player.pause(); player.seekTo(0).catch(() => {}); }
   }, [status.didJustFinish, player]);
 
+  useEffect(() => onHush((who) => { if (who !== player) { try { player.pause(); } catch { /* already gone */ } } }), [player]);
+
   function toggle() {
     if (!url) return;
     try {
       if (status.playing) return player.pause();
+      hush(player);
       if (!loaded.current) { player.replace({ uri: url }); loaded.current = true; }
       Promise.resolve(player.play() as unknown).catch(() => setFailed(true));
     } catch { setFailed(true); }

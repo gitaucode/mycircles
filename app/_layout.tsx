@@ -50,6 +50,8 @@ export default function RootLayout() {
               <Stack.Screen name="modal/new-post" options={modal} />
               <Stack.Screen name="modal/new-story" options={modal} />
               <Stack.Screen name="modal/edit-photo" options={{ animation: 'fade', gestureEnabled: false }} />
+              <Stack.Screen name="modal/song" options={modal} />
+              <Stack.Screen name="player" options={modal} />
               <Stack.Screen name="modal/free" options={modal} />
               <Stack.Screen name="modal/sign" options={modal} />
               <Stack.Screen name="stars/[id]" options={modal} />

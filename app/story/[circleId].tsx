@@ -1,3 +1,5 @@
+import { SongChip } from '../../components/Songs';
+import { art, isOn, pause, play, resume, stop } from '../../lib/music';
 import Pic, { ahead, sized } from '../../components/Pic';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
@@ -58,11 +60,16 @@ function CircleStory() {
   useEffect(() => { progress.setValue(0); value.current = 0; if (item && !item.seen) seeStory(item.id, circleId).catch(() => {}); }, [item?.id]);
   useEffect(() => {
     if (!item || still) { progress.stopAnimation(); return; }
-    const run = Animated.timing(progress, { toValue: 1, duration: STAY_MS * (1 - value.current), useNativeDriver: false, easing: (x) => x });
+    const run = Animated.timing(progress, { toValue: 1, duration: (item.song ? 15000 : STAY_MS) * (1 - value.current), useNativeDriver: false, easing: (x) => x });
     run.start(({ finished }) => { if (finished) next(); });
     return () => run.stop();
   }, [item?.id, still]);
   useEffect(() => { ahead((list ?? []).slice(at + 1, at + 4).map((x) => x.photoUri)); }, [at, list]);
+
+  // The song comes on with its story and goes off with it. Holding a story pauses both.
+  const song = item?.song, itemId = item?.id;
+  useEffect(() => { if (!song) return; play(song, [], true); return () => { if (isOn(song)) stop(); }; }, [itemId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!song || !isOn(song)) return; if (held) pause(); else resume(); }, [held]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function send() {
     const words = text.trim();
@@ -122,6 +129,7 @@ function CircleStory() {
           <IconButton icon="close" label="Close" size={22} back={s.dark.backgroundColor} onPress={leave} />
         </View>
       </View>
+      {song && <View pointerEvents="box-none" style={{ paddingHorizontal: 12, paddingTop: 10, alignItems: 'flex-start' }}><SongChip song={song} /></View>}
       <View pointerEvents="box-none" style={s.middle}>
         {item.kind === 'free' ? (
           <View style={{ width: '100%', maxWidth: 420, gap: 22, alignItems: 'center' }}>
@@ -131,7 +139,12 @@ function CircleStory() {
             </View>
             <MeToo story={item} onChange={() => load()} big />
           </View>
-        ) : item.kind === 'text' ? <T pointerEvents="none" as="title" style={s.big}>{item.text}</T> : null}
+        ) : item.kind === 'text' ? (
+          <View pointerEvents="none" style={{ alignItems: 'center', gap: 22 }}>
+            {song && <Image source={{ uri: art(song, 600) }} accessibilityLabel={`Cover of ${song.title}`} style={{ width: 230, height: 230, borderRadius: 26 }} />}
+            <T as="title" style={s.big}>{item.text ?? song?.title}</T>
+          </View>
+        ) : null}
       </View>
       <View style={{ paddingHorizontal: 14, paddingBottom: insets.bottom + 14, gap: 14 }}>
         {item.kind === 'photo' && item.text ? <T pointerEvents="none" as="heading" style={{ textAlign: 'center' }}>{item.text}</T> : null}

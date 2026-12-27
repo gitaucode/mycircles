@@ -1,3 +1,5 @@
+import { SongCard, SongTile } from './Songs';
+import { hasClip } from '../lib/music';
 import React, { useEffect, useId, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -65,7 +67,9 @@ function Playable({ link, onHold, row, note }: { link: LinkInfo; onHold?: () => 
   );
 }
 
-export function SongRow({ link, note }: { link: LinkInfo; note: string }) { return <Playable link={link} note={note} row />; }
+export function SongRow({ link, note, queue }: { link: LinkInfo; note: string; queue?: LinkInfo[] }) {
+  return hasClip(link) ? <SongTile song={link} note={note} queue={queue} /> : <Playable link={link} note={note} row />;
+}
 
 // The real thing, straight away: videos play on mute while they are on screen, songs wait for a tap.
 function Whole({ link, onHold, flush }: { link: LinkInfo; onHold?: () => void; flush?: boolean }) {
@@ -96,6 +100,7 @@ export default function LinkCard({ url, onHold, known, wide }: { url: string; on
     getLink(url).then((found) => here && setLink(found)).catch(() => here && setFailed(true));
     return () => { here = false; };
   }, [url, known?.url]);
+  if (link && hasClip(link)) return wide ? <View style={{ paddingHorizontal: 16 }}><SongCard song={link} wide /></View> : <SongCard song={link} onHold={onHold} />;
   return (
     <View style={wide ? (link && showsWhole ? null : { paddingHorizontal: 16 }) : [s.card, glass]}>
       {link ? (showsWhole ? <Whole link={link} onHold={onHold} flush={wide} /> : <Playable link={link} onHold={onHold} />) : (

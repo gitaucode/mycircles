@@ -1,3 +1,6 @@
+import { hush } from '../../../lib/quiet';
+import { pause } from '../../../lib/music';
+import { pickSong } from '../../../lib/pickSong';
 import Pic from '../../../components/Pic';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -14,7 +17,7 @@ import LinkCard, { openLink, playableLink, trimLink } from '../../../components/
 import VoiceNote, { clock } from '../../../components/VoiceNote';
 import { Font, Ink, Night } from '../../../constants/theme';
 import { useAuth } from '../../../contexts/AuthContext';
-import { answerDirect, ApiError, AuthUser, DirectThread, getCircleDetails, getDirect, uploadMedia } from '../../../data/api';
+import { answerDirect, ApiError, AuthUser, DirectThread, getCircleDetails, getDirect, getLink, uploadMedia } from '../../../data/api';
 import { useDirects } from '../../../hooks/useDirects';
 import { useCircles } from '../../../hooks/useCircles';
 import { ChatMessage, useMessages } from '../../../hooks/useMessages';
@@ -243,7 +246,17 @@ export default function ChatScreen() {
     }
   }
 
+  async function sendSong() {
+    const song = await pickSong('Send');
+    if (!song) return;
+    setSending(true);
+    try { await getLink(song.url).catch(() => null); await sendMessage(song.url, 'text'); }
+    catch (e: any) { toast.show(e?.message ?? 'Song not sent. Try again.', 'error'); }
+    finally { setSending(false); }
+  }
+
   async function startRecording() {
+    pause(); hush(null);
     try {
       const { granted } = await requestRecordingPermissionsAsync();
       if (!granted) return toast.show('Allow microphone access in your settings first.', 'error');
@@ -373,6 +386,7 @@ export default function ChatScreen() {
             )}
             <View style={s.tools}>
               {!waiting && <IconButton icon="image-outline" label="Send a photo" onPress={sendPhoto} disabled={sending} />}
+              {!waiting && !text && <IconButton icon="musical-notes-outline" label="Send a song" size={23} onPress={sendSong} disabled={sending} />}
               <View style={[s.box, glass]}>
                 <TextInput cursorColor={Ink.accent} selectionColor="#FF5A3C66" ref={input} accessibilityLabel="Message" value={text} onChangeText={(next) => { setText(next); if (next) sayTyping(); }} multiline placeholder="Message" placeholderTextColor={Ink.soft}
                   style={s.input}

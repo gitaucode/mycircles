@@ -1,3 +1,4 @@
+import { hush, onHush } from '../lib/quiet';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -9,7 +10,6 @@ export const showsWhole = true;
 
 import { SITE } from '../constants/server';
 const HEIGHT = { song: 152, list: 352 };
-const others = new Set<(tapped: object) => void>(); // touching one player quiets the rest
 
 // A tiny page around the real player. It passes our play, pause and sound on, and starts videos on mute.
 const page = (src: string, service: string, title: string) => `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
@@ -49,12 +49,11 @@ export default function Player({ link, auto, fill, sound }: { link: LinkInfo; au
   }, [auto, window.height]));
   useEffect(() => { if (sound !== undefined) tell(sound ? 'unMute' : 'mute'); }, [sound]);
   useEffect(() => {
-    const quiet = (tapped: object) => {
+    const quiet = (tapped: unknown) => {
       if (tapped === me) { touched.current = true; return; }
       if (video) tell('pause'); else if (touched.current) { touched.current = false; setFresh((n) => n + 1); }
     };
-    others.add(quiet);
-    return () => { others.delete(quiet); };
+    return onHush(quiet);
   }, [video]);
 
   const src = new URL(link.embed);
@@ -63,7 +62,7 @@ export default function Player({ link, auto, fill, sound }: { link: LinkInfo; au
   const size = link.shape === 'tall' ? { aspectRatio: 9 / 16 } : link.shape === 'wide' ? { aspectRatio: 16 / 9 }
     : { height: link.service === 'apple' ? (link.shape === 'song' ? 175 : 450) : HEIGHT[link.shape] };
   return (
-    <View ref={box} collapsable={false} onTouchStart={() => others.forEach((quiet) => quiet(me))}
+    <View ref={box} collapsable={false} onTouchStart={() => hush(me)}
       style={[{ width: '100%', overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.35)' }, fill ? { height: '100%' } : [{ borderRadius: 14 }, size]]}>
       {near && (
         <WebView key={fresh} ref={web} source={{ html: page(src.toString(), link.service, link.title), baseUrl: SITE }} originWhitelist={['*']}

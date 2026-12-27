@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Button, Field, IconButton, T } from './ui';
+import { Button, IconButton, T } from './ui';
+import { pickSong } from '../lib/pickSong';
 import { SongRow } from './LinkCard';
 import { Ink } from '../constants/theme';
 import { removePlanSong, setPlanSong, Song } from '../data/api';
@@ -9,17 +10,17 @@ import { removePlanSong, setPlanSong, Song } from '../data/api';
 export default function Soundtrack({ planId, songs, me, canAdd, asking, onAsk, onChange }: {
   planId: string; songs: Song[]; me?: string; canAdd?: boolean; asking?: boolean; onAsk?: (open: boolean) => void; onChange?: () => Promise<unknown>;
 }) {
-  const [url, setUrl] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const mine = songs.find((song) => song.userId === me);
   if (!songs.length && !canAdd) return null;
 
-  async function save() {
-    const link = url.match(/https?:\/\/\S+/)?.[0]; // share buttons often add words around the link
-    if (!link) { setError('Paste a link that starts with https://'); return; }
+  async function choose() {
+    const song = await pickSong('Add');
+    onAsk?.(false);
+    if (!song) return;
     setBusy(true); setError('');
-    try { await setPlanSong(planId, link); setUrl(''); onAsk?.(false); await onChange?.(); }
+    try { await setPlanSong(planId, song.url); await onChange?.(); }
     catch (e: any) { setError(e?.message ?? 'Song not added. Try again.'); }
     finally { setBusy(false); }
   }
@@ -36,27 +37,24 @@ export default function Soundtrack({ planId, songs, me, canAdd, asking, onAsk, o
       </View>
       {songs.map((song) => (
         <View key={song.userId} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <View style={{ flex: 1 }}><SongRow link={song} note={song.userId === me ? 'Your pick' : `${song.from.split(' ')[0]}'s pick`} /></View>
+          <View style={{ flex: 1 }}><SongRow link={song} queue={songs} note={song.userId === me ? 'Your pick' : `${song.from.split(' ')[0]}'s pick`} /></View>
           {canAdd && song.userId === me && <IconButton icon="close" label="Remove your song" size={19} color={Ink.soft} disabled={busy} onPress={remove} />}
         </View>
       ))}
-      {canAdd && (asking ? (
+      {canAdd && asking && !mine ? (
         <View style={{ gap: 10 }}>
-          <Field label={mine ? 'Change your song' : 'What should we play?'} hint="In Spotify, Apple Music or YouTube, tap Share, then Copy link." error={error} value={url} autoFocus
-            onChangeText={(next) => { setUrl(next); setError(''); }} placeholder="Paste the link here" autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={600} onSubmitEditing={save} />
+          <T color={Ink.soft}>What should we play? Everyone adds one.</T>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button label="Not now" kind="glass" onPress={() => { setError(''); onAsk?.(false); }} style={{ flex: 1 }} />
-            <Button label="Add song" busy={busy} disabled={!url.trim()} onPress={save} style={{ flex: 1 }} />
+            <Button label="Not now" kind="glass" onPress={() => onAsk?.(false)} style={{ flex: 1 }} />
+            <Button label="Pick a song" busy={busy} onPress={choose} style={{ flex: 1 }} />
           </View>
         </View>
-      ) : (
-        <>
-          <Pressable accessibilityRole="button" onPress={() => onAsk?.(true)} style={{ minHeight: 44, justifyContent: 'center' }}>
-            <T as="label">{mine ? 'Change your song' : '+ Add your song'}</T>
-          </Pressable>
-          {error ? <T as="small" color={Ink.danger}>{error}</T> : null}
-        </>
-      ))}
+      ) : canAdd ? (
+        <Pressable accessibilityRole="button" disabled={busy} onPress={choose} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <T as="label" color={busy ? Ink.soft : Ink.text}>{busy ? 'Adding your song…' : mine ? 'Change your song' : '+ Add your song'}</T>
+        </Pressable>
+      ) : null}
+      {error ? <T as="small" color={Ink.danger}>{error}</T> : null}
     </View>
   );
 }

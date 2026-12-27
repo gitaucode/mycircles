@@ -18,7 +18,7 @@ export default function CirclePicks({ picked, onChange, one, which }: { picked: 
         {circles.map((circle) => {
           const on = picked.includes(circle.id);
           return (
-            <Pressable key={circle.id} accessibilityRole={one ? 'radio' : 'checkbox'} accessibilityState={{ checked: on }} accessibilityLabel={circle.name}
+            <Pressable key={circle.id} accessibilityRole={one ? 'radio' : 'checkbox'} aria-checked={on} accessibilityLabel={circle.name}
               onPress={() => onChange(one ? [circle.id] : on ? picked.filter((id) => id !== circle.id) : [...picked, circle.id])} style={[s.pick, { backgroundColor: Ink.glass }, on && { backgroundColor: Ink.text }]}>
               <View style={s.thumb}><Cover small circle={circle} /></View>
               <T as="label" color={on ? Ink.white : Ink.text} style={{ fontSize: 15 }}>{circle.name}</T>

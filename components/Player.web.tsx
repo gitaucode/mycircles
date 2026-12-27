@@ -1,3 +1,4 @@
+import { hush, onHush } from '../lib/quiet';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { LinkInfo } from '../data/api';
@@ -10,14 +11,13 @@ const HEIGHT = { song: 152, list: 352 };
 
 // Browsers do not say which player is making sound, only which one was tapped last.
 // So tapping into one quiets the others: videos pause, and a song's player starts afresh.
-const others = new Set<(tapped: Element) => void>();
 let watching = false;
 function watchTaps() {
   if (watching) return;
   watching = true;
   window.addEventListener('blur', () => setTimeout(() => {
     const el = document.activeElement;
-    if (el?.tagName === 'IFRAME') others.forEach((quiet) => quiet(el));
+    if (el?.tagName === 'IFRAME') hush(el);
   }));
 }
 
@@ -69,13 +69,12 @@ export default function Player({ link, auto, fill, sound }: { link: LinkInfo; au
 
   useEffect(() => {
     watchTaps();
-    const quiet = (tapped: Element) => {
+    const quiet = (tapped: unknown) => {
       if (tapped === frame.current) { touched.current = true; return; }
       if (video) tell('pause');
       else if (touched.current) { touched.current = false; setFresh((n) => n + 1); }
     };
-    others.add(quiet);
-    return () => { others.delete(quiet); };
+    return onHush(quiet);
   }, [video]);
 
   const src = new URL(link.embed);

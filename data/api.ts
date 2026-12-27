@@ -44,6 +44,7 @@ export type AuthUser = {
   findable?: boolean;
   admin?: boolean;
   sign?: Sign;
+  song?: LinkInfo; // the one on your page
 };
 
 export type AuthResponse = {
@@ -139,6 +140,7 @@ export function updateMe(input: {
   username?: string;
   avatarId?: string;
   photoMediaId?: string | null;
+  song?: string | null;
   sign?: Sign | null;
 }): Promise<AuthUser> {
   return request<AuthUser>('/users/me', {
@@ -452,7 +454,7 @@ export const getFeed = (before: string) => request<FeedPage>(`/feed?before=${enc
 export type PublicPage = { items: PublicPost[]; next: string | null };
 export type PostComment = { id: string; at: string; text: string; mine: boolean; from: Person };
 export type DayStars = { sign: Sign; line: string; day: string };
-export type OpenPerson = Person & { username: string; bio?: string; stars?: DayStars };
+export type OpenPerson = Person & { username: string; bio?: string; song?: LinkInfo; stars?: DayStars };
 export type FoundCircle = { id: string; name: string; about?: string; people: number; state: 'in' | 'asked' | 'out'; gradientIndex: number; coverUri?: string };
 export type JoinAsk = { circleId: string; circleName: string; at: string; from: OpenPerson };
 export type OpenReport = { id: string; kind: 'message' | 'post' | 'comment' | 'person'; reason: string; text?: string; at: string; against: number; hidden: boolean; canRemove: boolean; canBlur?: boolean; name: string; photoUri?: string };

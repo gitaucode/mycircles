@@ -26,7 +26,7 @@ type AuthContextValue = {
   changePassword: (input: { current: string; password: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
-  updateUser: (input: { avatarId?: string; photoUri?: string | null; name?: string; bio?: string; username?: string; findable?: boolean; sign?: Sign | null }) => Promise<void>;
+  updateUser: (input: { avatarId?: string; photoUri?: string | null; name?: string; bio?: string; username?: string; findable?: boolean; sign?: Sign | null; song?: string | null }) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -110,6 +110,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     username?: string;
     findable?: boolean;
     sign?: Sign | null;
+    song?: string | null;
   }) => {
     const { photoUri, ...fields } = input;
     const change: Parameters<typeof updateMe>[0] = fields;

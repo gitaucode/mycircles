@@ -1,3 +1,4 @@
+import { SongCard } from '../../components/Songs';
 import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -76,6 +77,12 @@ export default function PersonScreen() {
                     {circles.length > 0 && <Button label="Invite" icon="person-add-outline" kind="quiet" onPress={() => setInviting(true)} style={{ flex: 1, maxWidth: 220 }} />}
                   </View>
                 )}
+              {person.song && (
+                <View style={{ alignSelf: 'stretch', gap: 9 }}>
+                  <T as="label">{page.mine ? 'Your song' : `${first}’s song`}</T>
+                  <SongCard song={person.song} wide />
+                </View>
+              )}
               {person.stars && <StarCard sign={person.stars.sign} title={page.mine ? 'Your day' : `${first}’s day`} note={person.stars.day} line={person.stars.line} style={{ alignSelf: 'stretch' }} />}
             </View>
           }

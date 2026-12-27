@@ -53,7 +53,7 @@ export function SongTile({ song, note, queue, right, onHold }: { song: LinkInfo;
 }
 
 // A song someone shared, in the chat or on the feed. It takes its colours from the cover.
-export function SongCard({ song, wide, onHold }: { song: LinkInfo; wide?: boolean; onHold?: () => void }) {
+export function SongCard({ song, wide, onHold, extra }: { song: LinkInfo; wide?: boolean; onHold?: () => void; extra?: React.ReactNode }) {
   const { song: now, playing, failed } = useMusic();
   const on = now?.url === song.url, cover = wide ? 104 : 84;
   const open = () => { if (!on) play(song); router.push('/player'); };
@@ -75,10 +75,13 @@ export function SongCard({ song, wide, onHold }: { song: LinkInfo; wide?: boolea
             <PlayIcon on={on} size={21} color="#15131A" />
           </Pressable>
         </View>
-        <Pressable accessibilityRole="link" onPress={() => openOut(song.url)} onLongPress={onHold} style={s.foot}>
-          <Ionicons name="logo-apple" size={14} color="#FFFFFF" />
-          <T as="small" color="rgba(255,255,255,0.88)" style={{ fontSize: 13 }}>Listen on Apple Music</T>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Pressable accessibilityRole="link" onPress={() => openOut(song.url)} onLongPress={onHold} style={[s.foot, { flex: 1 }]}>
+            <Ionicons name="logo-apple" size={14} color="#FFFFFF" />
+            <T as="small" color="rgba(255,255,255,0.88)" style={{ fontSize: 13 }}>Listen on Apple Music</T>
+          </Pressable>
+          {extra}
+        </View>
       </View>
     </OnPhoto>
   );

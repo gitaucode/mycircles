@@ -70,7 +70,7 @@ type UserRow = {
   avatar_id: string | null;
   photo_media_id: string | null;
   findable?: number;
-  is_admin?: number; sign?: string | null;
+  is_admin?: number; sign?: string | null; song?: string | null;
 };
 
 type PlanRow = {
@@ -154,7 +154,7 @@ async function mapCircle(row: CircleRow, viewerId: string, origin: string, env: 
 
 // The signed-in user's own profile (includes email).
 async function mapMe(user: UserRow, origin: string, env: Env) {
-  return { ...(await mapPerson(user, origin, env)), email: user.email, findable: user.findable !== 0, admin: Boolean(user.is_admin), sign: user.sign ?? undefined };
+  return { ...(await mapPerson(user, origin, env)), email: user.email, findable: user.findable !== 0, admin: Boolean(user.is_admin), sign: user.sign ?? undefined, song: user.song ? JSON.parse(user.song) as LinkInfo : undefined };
 }
 
 // What other people may see. Never include email here.
@@ -167,7 +167,7 @@ async function mapPerson(user: UserRow, origin: string, env: Env) {
   };
 }
 
-const USER_COLUMNS = 'id, name, username, email, initials, avatar_gradient_index, bio, avatar_id, photo_media_id, findable, is_admin, sign';
+const USER_COLUMNS = 'id, name, username, email, initials, avatar_gradient_index, bio, avatar_id, photo_media_id, findable, is_admin, sign, song';
 const USERNAME_RULE = /^[a-z0-9_]{3,24}$/;
 const initialsOf = (name: string) =>
   name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -266,7 +266,7 @@ async function getMe(userId: string, origin: string, env: Env): Promise<Response
 
 async function updateMe(request: Request, userId: string, env: Env): Promise<Response> {
   const body = await request.json() as {
-    name?: string; bio?: string; username?: string; avatarId?: string; photoMediaId?: string | null; findable?: boolean; sign?: string | null;
+    name?: string; bio?: string; username?: string; avatarId?: string; photoMediaId?: string | null; findable?: boolean; sign?: string | null; song?: string | null;
   };
   const updates: string[] = [];
   const values: unknown[] = [];
@@ -277,6 +277,12 @@ async function updateMe(request: Request, userId: string, env: Env): Promise<Res
   if (body.sign !== undefined) {
     if (body.sign !== null && !isSign(body.sign)) return badRequest('Unknown sign');
     set('sign', body.sign);
+  }
+  if (body.song !== undefined) {
+    const info = typeof body.song === 'string' ? await lookUp(body.song, userId, env) : null;
+    if (info === 'busy') return json({ message: 'Too many songs at once. Wait a minute, then try again.' }, { status: 429 });
+    if (body.song !== null && (!info || info.service !== 'apple' || !info.isSong)) return badRequest('Could not find that song. Try another one.');
+    set('song', info && JSON.stringify(info));
   }
   if (body.bio !== undefined) set('bio', body.bio || null);
   if (body.avatarId !== undefined) {
@@ -787,7 +793,7 @@ async function deleteAccount(request: Request, userId: string, env: Env): Promis
     env.DB.prepare('DELETE FROM circle_invites WHERE invited_by = ?').bind(userId),
     env.DB.prepare('DELETE FROM blocks WHERE blocker_id = ?1 OR blocked_id = ?1').bind(userId),
     env.DB.prepare(
-      `UPDATE users SET name = 'Deleted account', username = ?, initials = '–', email = NULL, bio = NULL, password_hash = NULL,
+      `UPDATE users SET name = 'Deleted account', username = ?, initials = '–', email = NULL, bio = NULL, song = NULL, password_hash = NULL,
          push_token = NULL, avatar_id = NULL, photo_media_id = NULL WHERE id = ?`).bind(`@deleted_${crypto.randomUUID()}`, userId),
     ...['moment_likes', 'message_reactions'].map(table => env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId)),
     env.DB.prepare('DELETE FROM media WHERE owner_user_id = ?').bind(userId),

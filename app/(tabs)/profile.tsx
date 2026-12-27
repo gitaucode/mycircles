@@ -1,3 +1,4 @@
+import MySong from '../../components/MySong';
 import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -107,6 +108,7 @@ export default function YouScreen() {
               <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16 }}>
                 <Button label="Edit profile" kind="quiet" onPress={() => router.push('/modal/edit-profile')} style={{ flex: 1, minHeight: 46 }} />
               </View>
+              <MySong />
               {you?.stars ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={`Your day: ${you.stars.line} Change your star sign`} onPress={() => router.push('/modal/sign')} style={({ pressed }) => [{ marginHorizontal: 16 }, pressed && { opacity: 0.85 }]}>
                   <StarCard sign={you.stars.sign} title="Your day" note={`${signName(you.stars.sign)}, ${you.stars.day}`} line={you.stars.line} />

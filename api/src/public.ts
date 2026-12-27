@@ -27,8 +27,8 @@ async function person(row: FaceRow, origin: string, env: Env) {
 const apart = (who: string) => `NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ?1 AND b.blocked_id = ${who}) OR (b.blocker_id = ${who} AND b.blocked_id = ?1))`;
 
 const byUsername = (name: string, viewer: string, env: Env) => env.DB.prepare(
-  `SELECT u.id, u.bio, u.sign, ${FACE} FROM users u WHERE u.username = ?2 AND u.password_hash IS NOT NULL AND ${apart('u.id')}`
-).bind(viewer, `@${name.toLowerCase().replace(/^@/, '')}`).first<FaceRow & { id: string; bio: string | null; sign: string | null }>();
+  `SELECT u.id, u.bio, u.sign, u.song, ${FACE} FROM users u WHERE u.username = ?2 AND u.password_hash IS NOT NULL AND ${apart('u.id')}`
+).bind(viewer, `@${name.toLowerCase().replace(/^@/, '')}`).first<FaceRow & { id: string; bio: string | null; sign: string | null; song: string | null }>();
 
 // ─── Posts ────────────────────────────────────────────────────────────────────
 
@@ -203,7 +203,7 @@ async function personPage(request: Request, name: string, before: string, userId
        AND NOT EXISTS (SELECT 1 FROM circle_identities WHERE circle_id = c.id AND user_id = ?2) ORDER BY c.name LIMIT 5`
   ).bind(userId, them.id).all<{ name: string }>();
   return json({
-    person: { ...(await person(them, origin, env)), bio: them.bio ?? undefined, stars: starsOf(them, clock(request)) }, mine: them.id === userId,
+    person: { ...(await person(them, origin, env)), bio: them.bio ?? undefined, song: them.song ? JSON.parse(them.song) : undefined, stars: starsOf(them, clock(request)) }, mine: them.id === userId,
     together: them.id === userId ? [] : together.map((c) => c.name), posts: await listPosts(userId, before, origin, env, them.id),
   });
 }

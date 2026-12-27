@@ -30,7 +30,7 @@
       "assets": {
         "directory": "../dist",
         "not_found_handling": "single-page-application",
-        "run_worker_first": ["/api/*"]
+        "run_worker_first": ["/api/*", "/p/*"]
       },
       "d1_databases": [{ "binding": "DB", "database_name": "my-circles-test", "database_id": "32163ac0-7ebd-4e34-8e90-df6936a636a0" }],
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "my-circles-test-photos" }],

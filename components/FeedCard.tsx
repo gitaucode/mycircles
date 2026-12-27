@@ -10,7 +10,7 @@ import SharedPost, { SHARED } from './SharedPost';
 import ShareSheet from './ShareSheet';
 import Veiled from './Veiled';
 import { Font, Ink } from '../constants/theme';
-import { deleteMessage, deletePublicPost, FeedItem, PostItem, reactTo, reactToPublic, Tally } from '../data/api';
+import { deleteMessage, deletePublicPost, FeedItem, PostItem, PublicPost, reactTo, reactToPublic, Tally } from '../data/api';
 import { useCircles } from '../hooks/useCircles';
 import { useSafety } from '../hooks/useSafety';
 import { ago } from '../lib/ago';
@@ -74,8 +74,9 @@ function Actions({ item, me, onComment, onWatch, onShare }: { item: PostItem; me
           {replies > 0 && <T as="label" color={Ink.muted} style={{ fontSize: 14 }}>{replies}</T>}
         </Pressable>
         {onShare && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Share to your circles" onPress={onShare} style={s.action}>
-            <Ionicons name="paper-plane-outline" size={23} color={Ink.text} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`Pass it on${item.public && item.reposts ? `, ${item.reposts} ${item.reposts === 1 ? 'repost' : 'reposts'}` : ''}`} onPress={onShare} style={s.action}>
+            <Ionicons name={item.public && item.reposted ? 'repeat' : 'paper-plane-outline'} size={item.public && item.reposted ? 25 : 23} color={item.public && item.reposted ? Ink.hot : Ink.text} />
+            {item.public && Boolean(item.reposts) && <T as="label" color={Ink.muted} style={{ fontSize: 14 }}>{item.reposts}</T>}
           </Pressable>
         )}
         {onWatch && (
@@ -89,7 +90,8 @@ function Actions({ item, me, onComment, onWatch, onShare }: { item: PostItem; me
 }
 
 // `whole` is the post on its own page, with its comments under it.
-export default function FeedCard({ item, me, onGone, whole, onComment }: { item: FeedItem; me?: string; onGone: () => void; whole?: boolean; onComment?: () => void }) {
+// `onChange`: it was reposted, or a repost was taken back. On lists that is the same as `onGone`, a fresh look.
+export default function FeedCard({ item, me, onGone, onChange = onGone, whole, onComment }: { item: FeedItem; me?: string; onGone: () => void; onChange?: () => void; whole?: boolean; onComment?: () => void }) {
   const { circles } = useCircles();
   if (item.kind === 'moment') {
     const [first, ...rest] = item.covers;
@@ -111,10 +113,12 @@ export default function FeedCard({ item, me, onGone, whole, onComment }: { item:
       </Pressable>
     );
   }
-  return <Post item={item} me={me} onGone={onGone} whole={whole} onComment={onComment} />;
+  // A repost without words is the post itself, under a line that says who passed it on.
+  if (item.public && item.repost !== undefined && !item.text) return item.repost ? <Post item={item.repost} me={me} onGone={onGone} onChange={onChange} by={item} /> : null;
+  return <Post item={item} me={me} onGone={onGone} onChange={onChange} whole={whole} onComment={onComment} />;
 }
 
-function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: string; onGone: () => void; whole?: boolean; onComment?: () => void }) {
+function Post({ item, me, onGone, onChange, whole, onComment, by }: { item: PostItem; me?: string; onGone: () => void; onChange: () => void; whole?: boolean; onComment?: () => void; by?: PublicPost }) {
   const toast = useToast();
   const { circles } = useCircles();
   const [menu, setMenu] = useState(false);
@@ -150,6 +154,11 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
   const words = item.text && !(shared && item.text === SHARED) ? <T style={s.words}>{item.text}</T> : null;
   return (
     <View style={[s.post, whole && { borderTopWidth: 0, paddingTop: 0 }]}>
+      {by && (
+        <Pressable accessibilityRole="button" accessibilityLabel={by.mine ? 'You reposted this' : `${by.from.name} reposted this. See their page`} onPress={() => router.push(`/person/${by.from.id.replace('@', '')}`)} style={s.by}>
+          <Ionicons name="repeat" size={17} color={Ink.muted} /><T as="small" color={Ink.muted}>{by.mine ? 'You' : by.from.name} reposted, {ago(by.at)}</T>
+        </Pressable>
+      )}
       <View style={s.head}>
         <Face face={item.from.face} size={42} />
         <Pressable accessibilityRole="button" accessibilityLabel={item.public ? `See ${name}'s page` : `Open ${item.circleName}`} onPress={about} style={{ flex: 1 }}>
@@ -166,10 +175,11 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
       {words && !whole ? <Pressable accessibilityRole="button" accessibilityLabel={`${item.text}. Open post`} onPress={() => openPost(item.id)}>{words}</Pressable> : words}
       {item.photoUri ? <Photo uri={item.photoUri} label={`Photo from ${item.from.name}`} veil={item.public && item.sensitive && !own ? item.id : undefined} /> : null}
       {shared ? <SharedPost id={shared} wide /> : null}
+      {item.public && item.repost !== undefined ? <SharedPost id={item.repost?.id ?? ''} known={item.repost} wide /> : null}
       {item.url ? <LinkCard url={item.url} known={item.link} wide /> : null}
       <Actions item={item} me={me} onComment={comment} onShare={item.public && !item.hidden ? () => setSharing(true) : undefined} onWatch={!item.public && item.link && (item.link.shape === 'tall' || item.link.shape === 'wide') && !item.link.isSong ? () => router.push({ pathname: '/watch', params: { url: item.link!.url } }) : undefined} />
       <ActionMenu title={own ? 'Your post' : `${first}'s post`} actions={menu ? actions : null} onClose={() => setMenu(false)} />
-      {sharing && <ShareSheet post={item.id} onClose={() => setSharing(false)} />}
+      {sharing && item.public && <ShareSheet post={item} onClose={() => setSharing(false)} onReposted={onChange} />}
       {safety}
     </View>
   );
@@ -178,6 +188,7 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
 const s = StyleSheet.create({
   post: { borderTopWidth: 1, borderTopColor: Ink.line, paddingTop: 13, paddingBottom: 7, gap: 11 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingLeft: 16, paddingRight: 6 },
+  by: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 27, marginBottom: -4, minHeight: 22 },
   circle: { width: 42, height: 42, borderRadius: 21, overflow: 'hidden' },
   words: { fontSize: 17, lineHeight: 24, paddingHorizontal: 16 },
   actions: { flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 6 },

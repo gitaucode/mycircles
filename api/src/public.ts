@@ -32,28 +32,34 @@ const byUsername = (name: string, viewer: string, env: Env) => env.DB.prepare(
 
 // ─── Posts ────────────────────────────────────────────────────────────────────
 
-type PostRow = FaceRow & { id: string; user_id: string; text: string | null; media_id: string | null; created_at: string; hidden: number; sensitive: number; held: number; comments: number; expires_at: string | null; sort?: string };
+type PostRow = FaceRow & { id: string; user_id: string; text: string | null; media_id: string | null; created_at: string; hidden: number; sensitive: number; held: number; comments: number; expires_at: string | null; repost_of: string | null; reposts: number; reposted: number; outside: number; sort?: string };
 const GHOST_HOURS = [1, 24, 72, 168];
 // A held photo's clock starts when it goes up.
 const THERE = "(p.expires_at IS NULL OR p.held = 1 OR p.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))";
 // People you share a circle with, both under your own names. Anything else could hint at who someone is in there.
 const FRIEND = `(p.user_id = ?1 OR EXISTS (SELECT 1 FROM circle_members x JOIN circle_members y ON y.circle_id = x.circle_id AND y.user_id = p.user_id JOIN circles c ON c.id = x.circle_id AND c.direct IS NULL
   WHERE x.user_id = ?1 AND NOT EXISTS (SELECT 1 FROM circle_identities i WHERE i.circle_id = x.circle_id AND i.user_id IN (?1, p.user_id))))`;
-const POSTS = `SELECT p.*, ${FACE}, (SELECT COUNT(*) FROM post_comments pc WHERE pc.post_id = p.id AND pc.hidden = 0 AND ${apart('pc.user_id')}) AS comments
-  FROM posts p JOIN users u ON u.id = p.user_id WHERE (p.hidden = 0 OR p.user_id = ?1) AND ${THERE} AND ${apart('p.user_id')}`;
+// A repost without words is only as visible as what it points at.
+const ORIGINAL = `(p.repost_of IS NULL OR p.text IS NOT NULL OR EXISTS (SELECT 1 FROM posts o WHERE o.id = p.repost_of AND o.hidden = 0 AND o.expires_at IS NULL AND ${apart('o.user_id')}))`;
+const POSTS = `SELECT p.*, u.outside, ${FACE}, (SELECT COUNT(*) FROM posts r WHERE r.repost_of = p.id AND r.hidden = 0) AS reposts, EXISTS (SELECT 1 FROM posts r WHERE r.repost_of = p.id AND r.user_id = ?1 AND r.text IS NULL) AS reposted, (SELECT COUNT(*) FROM post_comments pc WHERE pc.post_id = p.id AND pc.hidden = 0 AND ${apart('pc.user_id')}) AS comments
+  FROM posts p JOIN users u ON u.id = p.user_id WHERE (p.hidden = 0 OR p.user_id = ?1) AND ${THERE} AND ${apart('p.user_id')} AND ${ORIGINAL}`;
 
-async function mapPosts(rows: PostRow[], userId: string, origin: string, env: Env) {
+async function mapPosts(rows: PostRow[], userId: string, origin: string, env: Env, inner = false): Promise<any[]> {
   const links = await savedLinks(rows.flatMap((p) => linkIn(p.text) ?? []), env);
   const { results: tallies } = await env.DB.prepare(
     `SELECT post_id, emoji, COUNT(*) AS n, MAX(user_id = ?1) AS mine FROM post_reactions WHERE post_id IN (SELECT value FROM json_each(?2)) GROUP BY post_id, emoji ORDER BY n DESC`
   ).bind(userId, JSON.stringify(rows.map((p) => p.id))).all<{ post_id: string; emoji: string; n: number; mine: number }>();
+  // What each repost points at, one level deep. Missing means deleted, hidden, or by someone blocked.
+  const ids = inner ? [] : [...new Set(rows.flatMap((p) => p.repost_of ?? []))];
+  const originals = ids.length ? await mapPosts((await env.DB.prepare(`${POSTS} AND p.id IN (SELECT value FROM json_each(?2)) AND p.hidden = 0`).bind(userId, JSON.stringify(ids)).all<PostRow>()).results, userId, origin, env, true) : [];
   return Promise.all(rows.map(async (p) => {
     const raw = linkIn(p.text), link: LinkInfo | undefined = raw ? links.get(raw) : undefined;
     return {
       kind: raw ? 'link' as const : p.media_id ? 'photo' as const : 'text' as const, public: true as const, id: p.id, at: p.created_at, mine: p.user_id === userId, hidden: Boolean(p.hidden), held: p.held ? true : undefined, sensitive: p.sensitive && p.media_id ? true : undefined, until: p.expires_at && !p.held ? p.expires_at : undefined,
       from: await person(p, origin, env), photoUri: p.media_id ? await mediaUrl(p.media_id, origin, env) : undefined, url: raw ?? undefined, link,
       text: (raw ? p.text!.replace(raw, '').replace(/\s{2,}/g, ' ').trim() : p.text) || undefined,
-      tally: tallies.filter((t) => t.post_id === p.id).map((t) => ({ emoji: t.emoji, count: t.n, mine: Boolean(t.mine) })), replies: p.comments,
+      tally: tallies.filter((t) => t.post_id === p.id).map((t) => ({ emoji: t.emoji, count: t.n, mine: Boolean(t.mine) })), replies: p.comments, reposts: p.reposts, reposted: Boolean(p.reposted),
+      outside: Boolean(p.outside) && !p.hidden && !p.expires_at, repost: p.repost_of ? originals.find((o) => o.id === p.repost_of) ?? null : undefined,
     };
   }));
 }
@@ -107,6 +113,34 @@ async function addPost(request: Request, userId: string, origin: string, env: En
   }
   return json((await mapPosts([(await seePost(id, userId, env))!], userId, origin, env))[0], { status: 201 });
 }
+// Passes a public post on to everyone, with or without words of your own.
+async function repost(request: Request, id: string, userId: string, origin: string, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const body = await request.json().catch(() => ({})) as { text?: string };
+  const text = typeof body.text === 'string' ? body.text.trim() : '';
+  if (text.length > 500) return badRequest('Keep it under 500 characters');
+  let post = await seePost(id, userId, env);
+  if (post?.repost_of && !post.text) post = await seePost(post.repost_of, userId, env);
+  if (!post || post.hidden) return notFound();
+  if (post.expires_at) return badRequest('Ghost posts are meant to go, so they can’t be reposted');
+  const saved = await env.DB.prepare(
+    `INSERT INTO posts (id, user_id, text, created_at, repost_of) SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM posts WHERE user_id = ?2 AND created_at > ?6) < 20
+       AND (?3 IS NOT NULL OR NOT EXISTS (SELECT 1 FROM posts WHERE repost_of = ?5 AND user_id = ?2 AND text IS NULL))`
+  ).bind(crypto.randomUUID(), userId, text || null, new Date().toISOString(), post.id, ago(DAY)).run();
+  if (!saved.meta.changes) {
+    if (!text && post.reposted) return json({ ok: true });
+    return tooMany('That is a lot of public posts for one day. Try again tomorrow.');
+  }
+  if (post.user_id !== userId) {
+    const me = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(userId).first<{ name: string }>();
+    ctx.waitUntil(pushTo(env, [post.user_id], `${me!.name} reposted your post`, text || post.text || 'Your photo', { path: `/post/${post.id}` }));
+  }
+  return json({ ok: true }, { status: 201 });
+}
+async function undoRepost(id: string, userId: string, env: Env): Promise<Response> {
+  await env.DB.prepare('DELETE FROM posts WHERE user_id = ?1 AND text IS NULL AND (repost_of = ?2 OR (id = ?2 AND repost_of IS NOT NULL))').bind(userId, id).run();
+  return json({ ok: true });
+}
+
 // Ghost posts whose time is up. One that was reported stays, out of sight, until someone has looked.
 export async function clearGhosts(env: Env): Promise<void> {
   const { results } = await env.DB.prepare(
@@ -115,6 +149,7 @@ export async function clearGhosts(env: Env): Promise<void> {
   for (const { id } of results) await removePost(id, env);
 }
 async function removePost(id: string, env: Env): Promise<void> {
+  await env.DB.prepare('DELETE FROM posts WHERE repost_of = ? AND text IS NULL').bind(id).run();
   const gone = await env.DB.prepare('DELETE FROM posts WHERE id = ? RETURNING media_id').bind(id).first<{ media_id: string | null }>();
   if (!gone?.media_id) return;
   const file = await env.DB.prepare('DELETE FROM media WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE photo_media_id = media.id) RETURNING r2_key').bind(gone.media_id).first<{ r2_key: string }>();
@@ -127,6 +162,7 @@ type CommentRow = FaceRow & { id: string; user_id: string; text: string; created
 async function onePost(id: string, userId: string, origin: string, env: Env): Promise<Response> {
   const open = await seePost(id, userId, env);
   if (!open) return oneCirclePost(id, userId, origin, env); // or a post inside a circle, for its members
+  if (open.repost_of && !open.text) return onePost(open.repost_of, userId, origin, env);
   const { results } = await env.DB.prepare(
     `SELECT * FROM (SELECT c.id, c.user_id, c.text, c.created_at, ${FACE} FROM post_comments c JOIN users u ON u.id = c.user_id
        WHERE c.post_id = ?2 AND (c.hidden = 0 OR c.user_id = ?1) AND ${apart('c.user_id')} ORDER BY c.created_at DESC LIMIT 200) ORDER BY created_at`
@@ -351,8 +387,10 @@ export async function publicRoutes(request: Request, path: string, url: URL, use
   if (method === 'POST' && path === '/public/report') return reportOpen(request, userId, env);
   const report = path.match(/^\/admin\/reports\/([^/]+)$/);
   if (method === 'POST' && report) return await isAdmin(userId, env) ? closeReport(request, report[1], env, ctx) : notFound();
-  const post = path.match(/^\/posts\/([^/]+)(?:\/(comments|reaction))?$/);
+  const post = path.match(/^\/posts\/([^/]+)(?:\/(comments|reaction|repost))?$/);
   if (post) {
+    if (method === 'POST' && post[2] === 'repost') return repost(request, post[1], userId, origin, env, ctx);
+    if (method === 'DELETE' && post[2] === 'repost') return undoRepost(post[1], userId, env);
     if (method === 'GET' && !post[2]) return onePost(post[1], userId, origin, env);
     if (method === 'POST' && post[2] === 'comments') return addComment(request, post[1], userId, origin, env, ctx);
     if (method === 'POST' && post[2] === 'reaction') return reactToPost(request, post[1], userId, origin, env);

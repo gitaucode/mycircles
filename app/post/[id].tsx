@@ -15,7 +15,8 @@ import { useToast } from '../../providers/ToastProvider';
 // A post and what people said about it. In a circle the comments are the same replies you see in its chat.
 export default function PostScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, isAuthenticated, isLoading, offline } = useAuth();
+  const out = !isLoading && !isAuthenticated && !offline; // came from a shared link, with no account yet
   const { circles } = useCircles();
   const toast = useToast();
   const [post, setPost] = useState<PostItem | null>(null);
@@ -31,10 +32,11 @@ export default function PostScreen() {
     catch (e) { setGone(e instanceof ApiError && e.status === 404 ? 'gone' : 'offline'); }
   }, [id]);
   useFocusEffect(useCallback(() => {
+    if (!isAuthenticated) return;
     load();
     const timer = setInterval(load, 15000);
     return () => clearInterval(timer);
-  }, [load]));
+  }, [load, isAuthenticated]));
   const { actionsFor, safety } = useSafety(post && !post.public ? post.circleId : null, load);
 
   async function send() {
@@ -60,13 +62,20 @@ export default function PostScreen() {
     ...(about.mine || (post?.public ? post.mine : circles.find((c) => c.id === post?.circleId)?.canModerate) ? [{ label: 'Delete comment', icon: 'trash-outline' as const, danger: true, onPress: () => remove(about) }] : []),
     ...(about.mine ? [] : actionsFor({ userId: about.from.id, name: first, messageId: about.id, kind: 'comment' })),
   ];
-  const leave = () => (router.canGoBack() ? goBack() : router.replace('/(tabs)/home'));
+  const leave = () => (out ? router.replace('/') : router.canGoBack() ? goBack() : router.replace('/(tabs)/home'));
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: Ink.white }} edges={['top', 'bottom']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View style={s.bar}><IconButton icon="chevron-back" label="Back" onPress={leave} /><T as="heading">Post</T></View>
-        {!post ? (gone === 'no' ? <ActivityIndicator color={Ink.text} style={{ marginTop: 60 }} /> : (
+        {out ? (
+          <View style={[s.empty, { flex: 1, justifyContent: 'center', width: '100%', maxWidth: 440, alignSelf: 'center' }]}>
+            <T as="title" style={{ textAlign: 'center' }}>Join in on Choomi</T>
+            <T color={Ink.soft} style={{ textAlign: 'center', marginBottom: 8 }}>You can react, comment and share your own. It takes a minute, and we bring you back here.</T>
+            <Button label="Create an account" onPress={() => router.push({ pathname: '/register', params: { redirectTo: `/post/${id}` } })} style={{ alignSelf: 'stretch' }} />
+            <Button label="I have an account" kind="quiet" onPress={() => router.push({ pathname: '/login', params: { redirectTo: `/post/${id}` } })} style={{ alignSelf: 'stretch' }} />
+          </View>
+        ) : !post ? (gone === 'no' ? <ActivityIndicator color={Ink.text} style={{ marginTop: 60 }} /> : (
           <View style={s.empty}>
             <T as="heading" style={{ textAlign: 'center' }}>{gone === 'gone' ? 'This post is not here any more' : 'Could not load the post'}</T>
             <Button label={gone === 'gone' ? 'Go back' : 'Try again'} kind="quiet" onPress={gone === 'gone' ? leave : load} />
@@ -74,7 +83,7 @@ export default function PostScreen() {
         )) : (
           <>
             <ScrollView ref={page} keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
-              <FeedCard item={post} me={user?.id} whole onGone={leave} onComment={() => box.current?.focus()} />
+              <FeedCard item={post} me={user?.id} whole onGone={leave} onChange={load} onComment={() => box.current?.focus()} />
               <View style={s.list}>
                 {comments.length === 0 && <T color={Ink.muted} style={{ textAlign: 'center', paddingVertical: 22 }}>No comments yet. Say something first.</T>}
                 {comments.map((c) => (

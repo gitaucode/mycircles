@@ -117,7 +117,9 @@ export default function FeedScreen() {
     refresh(); const fine = await load(); if (fine) { paged.current = false; setMore([]); await load(); } return fine;
   };
 
-  const items: FeedItem[] = open ? openPage?.items ?? [] : home ? [...home.items, ...more.filter((m) => !home.items.some((i) => i.id === m.id))] : [];
+  // The same post passed on by several people shows once.
+  const once = (list: PublicPost[]) => { const seen = new Set<string>(); return list.filter((p) => { const id = p.repost && !p.text ? p.repost.id : p.id; if (seen.has(id)) return false; seen.add(id); return true; }); };
+  const items: FeedItem[] = open ? once(openPage?.items ?? []) : home ? [...home.items, ...more.filter((m) => !home.items.some((i) => i.id === m.id))] : [];
   useEffect(() => { if (home) setWaiting(home, cameras); }, [home, cameras]);
   const ready = open ? openPage : home, hasMore = open ? openPage?.next : next, quiet = ready && !items.length;
   return (
@@ -154,7 +156,7 @@ export default function FeedScreen() {
                 : quiet && open ? (
                   <View style={s.empty}>
                     <T as="heading" style={{ textAlign: 'center' }}>Nobody has posted here yet</T>
-                    <T color={Ink.soft} style={{ textAlign: 'center' }}>Posts here are seen by everyone on Choomi. Be the first.</T>
+                    <T color={Ink.soft} style={{ textAlign: 'center' }}>Posts here can be seen by everyone. Be the first.</T>
                   </View>
                 ) : quiet ? (
                   <View style={s.empty}>

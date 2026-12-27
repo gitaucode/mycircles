@@ -42,6 +42,7 @@ export type AuthUser = {
   photoUri?: string | null;
   bio?: string | null;
   findable?: boolean;
+  outside?: boolean;
   admin?: boolean;
   sign?: Sign;
   song?: LinkInfo; // the one on your page
@@ -137,6 +138,7 @@ export function updateMe(input: {
   name?: string;
   bio?: string;
   findable?: boolean;
+  outside?: boolean;
   username?: string;
   avatarId?: string;
   photoMediaId?: string | null;
@@ -434,8 +436,9 @@ export type Tally = { emoji: string; count: number; mine: boolean };
 type PostBody = { kind: 'photo' | 'link' | 'text'; id: string; at: string; from: Person; photoUri?: string; url?: string; link?: LinkInfo; text?: string; replies: number };
 export type CirclePost = PostBody & { public?: undefined; circleId: string; circleName: string; reactions: Reaction[]; sharedPost?: string };
 // `from.id` is a username here, never the id used inside circles.
+// `repost`: what this one passes on, null once that is gone. Without `text` it is only a pointer. `outside`: a link to it opens without an account.
 // `until`: a ghost post, gone after that. `held`: only you see it until someone has looked at the photo. `sensitive`: blurred until tapped.
-export type PublicPost = PostBody & { public: true; mine: boolean; hidden: boolean; held?: boolean; sensitive?: boolean; until?: string; tally: Tally[] };
+export type PublicPost = PostBody & { public: true; mine: boolean; hidden: boolean; held?: boolean; sensitive?: boolean; until?: string; tally: Tally[]; reposts?: number; reposted?: boolean; outside?: boolean; repost?: PublicPost | null };
 export type PostItem = CirclePost | PublicPost;
 export type FeedItem = { kind: 'moment'; id: string; circleId: string; circleName: string; at: string; title: string; photoCount: number; covers: string[] } | PostItem;
 export type OpenPlan = { id: string; circleId: string; circleName: string; title: string; when: string; location: string; going: number };
@@ -462,6 +465,8 @@ export const getPublic = (before = '~') => request<PublicPage>(`/public?before=$
 export const addPublicPost = (input: { text?: string; mediaId?: string; sensitive?: boolean; ghost?: number }) => post<PublicPost>('/public', input);
 export const getPost = (id: string) => request<{ post: PostItem; comments: PostComment[] }>(`/posts/${id}`);
 export const addPublicComment = (id: string, text: string) => post<PostComment>(`/posts/${id}/comments`, { text });
+export const repostPublic = (id: string, text?: string) => post<{ ok: boolean }>(`/posts/${id}/repost`, { text });
+export const undoRepost = (id: string) => request<{ ok: boolean }>(`/posts/${id}/repost`, { method: 'DELETE' });
 export const deletePublicPost = (id: string) => request<{ ok: boolean }>(`/posts/${id}`, { method: 'DELETE' });
 export const deletePublicComment = (id: string) => request<{ ok: boolean }>(`/comments/${id}`, { method: 'DELETE' });
 export const reactToPublic = (id: string, emoji: string | null) => post<{ tally: Tally[] }>(`/posts/${id}/reaction`, { emoji });

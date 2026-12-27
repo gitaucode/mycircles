@@ -23,10 +23,11 @@ function look(id: string) {
 }
 
 // A public post passed on to a circle. It is the post itself, not a copy: tapping it opens the one everybody sees.
-export default function SharedPost({ id, wide, onHold }: { id: string; wide?: boolean; onHold?: () => void }) {
-  const [post, setPost] = useState<PublicPost | null | undefined>(undefined); // undefined: still loading, null: gone
+// `known`: already in hand, so nothing is fetched.
+export default function SharedPost({ id, wide, onHold, known }: { id: string; wide?: boolean; onHold?: () => void; known?: PublicPost | null }) {
+  const [post, setPost] = useState<PublicPost | null | undefined>(known); // undefined: still loading, null: gone
   const [failed, setFailed] = useState(false);
-  useEffect(() => { let live = true; look(id).then((p) => live && setPost(p), () => live && setFailed(true)); return () => { live = false; }; }, [id]);
+  useEffect(() => { if (known !== undefined) { setPost(known); return; } let live = true; look(id).then((p) => live && setPost(p), () => live && setFailed(true)); return () => { live = false; }; }, [id, known]);
   if (post === null) return <View style={[s.card, wide ? s.wide : s.chat, s.gone]}><T as="small" color={Ink.muted}>This post is not here any more</T></View>;
   const words = post?.text ?? post?.link?.title;
   return (

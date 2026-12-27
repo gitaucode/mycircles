@@ -1,5 +1,6 @@
 // ─── Environment ─────────────────────────────────────────────────────────────
 
+import { outsidePage } from './outside';
 import { copy, makeCopies, SIZES, SMALL_TYPE, smaller, wipe } from './files';
 import { clearGhosts, publicRoutes, canShare } from './public';
 import { cardFor, clock, isSign, sharedToday, starRoutes } from './stars';
@@ -70,7 +71,7 @@ type UserRow = {
   avatar_id: string | null;
   photo_media_id: string | null;
   findable?: number;
-  is_admin?: number; sign?: string | null; song?: string | null;
+  is_admin?: number; sign?: string | null; song?: string | null; outside?: number;
 };
 
 type PlanRow = {
@@ -154,7 +155,7 @@ async function mapCircle(row: CircleRow, viewerId: string, origin: string, env: 
 
 // The signed-in user's own profile (includes email).
 async function mapMe(user: UserRow, origin: string, env: Env) {
-  return { ...(await mapPerson(user, origin, env)), email: user.email, findable: user.findable !== 0, admin: Boolean(user.is_admin), sign: user.sign ?? undefined, song: user.song ? JSON.parse(user.song) as LinkInfo : undefined };
+  return { ...(await mapPerson(user, origin, env)), email: user.email, findable: user.findable !== 0, outside: user.outside !== 0, admin: Boolean(user.is_admin), sign: user.sign ?? undefined, song: user.song ? JSON.parse(user.song) as LinkInfo : undefined };
 }
 
 // What other people may see. Never include email here.
@@ -167,7 +168,7 @@ async function mapPerson(user: UserRow, origin: string, env: Env) {
   };
 }
 
-const USER_COLUMNS = 'id, name, username, email, initials, avatar_gradient_index, bio, avatar_id, photo_media_id, findable, is_admin, sign, song';
+const USER_COLUMNS = 'id, name, username, email, initials, avatar_gradient_index, bio, avatar_id, photo_media_id, findable, is_admin, sign, song, outside';
 const USERNAME_RULE = /^[a-z0-9_]{3,24}$/;
 const initialsOf = (name: string) =>
   name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -266,13 +267,14 @@ async function getMe(userId: string, origin: string, env: Env): Promise<Response
 
 async function updateMe(request: Request, userId: string, env: Env): Promise<Response> {
   const body = await request.json() as {
-    name?: string; bio?: string; username?: string; avatarId?: string; photoMediaId?: string | null; findable?: boolean; sign?: string | null; song?: string | null;
+    name?: string; bio?: string; username?: string; avatarId?: string; photoMediaId?: string | null; findable?: boolean; outside?: boolean; sign?: string | null; song?: string | null;
   };
   const updates: string[] = [];
   const values: unknown[] = [];
   const set = (column: string, value: unknown) => { updates.push(`${column} = ?`); values.push(value); };
 
   if (body.name?.trim()) { set('name', body.name.trim()); set('initials', initialsOf(body.name)); }
+  if (typeof body.outside === 'boolean') set('outside', body.outside ? 1 : 0);
   if (typeof body.findable === 'boolean') set('findable', body.findable ? 1 : 0);
   if (body.sign !== undefined) {
     if (body.sign !== null && !isSign(body.sign)) return badRequest('Unknown sign');
@@ -1330,6 +1332,8 @@ export default {
       full.pathname = full.pathname.slice(4);
       return handle(new Request(full, request), { ...env, BASE_PATH: '/api' }, ctx);
     }
+    const shared = full.pathname.match(/^\/p\/([^/]+)\/?$/);
+    if (shared) return request.method === 'GET' || request.method === 'HEAD' ? outsidePage(shared[1], full.origin, { ...env, BASE_PATH: '/api' }) : notFound();
     return handle(request, env, ctx);
   },
 

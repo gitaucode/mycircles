@@ -1,3 +1,4 @@
+import Pic from '../../../components/Pic';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -89,7 +90,7 @@ function Bubble({ m, own, me, alone, onHold, onPhoto, onReact }: { m: Row; own: 
   } else if (m.type === 'memory') {
     content = (
       <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Photo from ${m.senderName}`} onLongPress={onHold} onPress={() => m.mediaUrl && onPhoto(m.mediaUrl)}>
-        <Image source={{ uri: m.mediaUrl }} style={s.photo} />
+        <Pic uri={m.mediaUrl!} style={s.photo} />
         {m.memoryCaption ? <T style={{ maxWidth: 236, paddingHorizontal: 6, paddingTop: 6 }}>{m.memoryCaption}</T> : null}
       </Pressable>
     );
@@ -401,7 +402,7 @@ export default function ChatScreen() {
 
       <Modal visible={Boolean(photo)} transparent animationType="fade" onRequestClose={() => setPhoto(null)}>
         <View style={s.viewer}>
-          {photo && <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="contain" />}
+          {photo && <Pic uri={photo} style={StyleSheet.absoluteFill} resizeMode="contain" />}
           <Pressable accessibilityLabel="Tap to close" style={StyleSheet.absoluteFill} onPress={() => setPhoto(null)} />
           <View style={{ position: 'absolute', top: insets.top + 12, right: 12 }}><IconButton icon="close" label="Close photo" color={Night.white} back="rgba(0,0,0,0.5)" onPress={() => setPhoto(null)} /></View>
         </View>

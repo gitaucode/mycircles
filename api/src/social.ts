@@ -1,4 +1,5 @@
 // Everything on Home, plus Music and Watch. All of it comes from the circles you are in, and nowhere else.
+import { wipe } from './files';
 import type { Env } from './index';
 import { clock, starsOf } from './stars';
 import { listPosts } from './public';
@@ -144,7 +145,7 @@ async function deleteStory(id: string, userId: string, env: Env): Promise<Respon
   await env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id).run();
   if (story.media_id) {
     const file = await env.DB.prepare('DELETE FROM media WHERE id = ? RETURNING r2_key').bind(story.media_id).first<{ r2_key: string }>();
-    if (file) await env.MEDIA.delete(file.r2_key);
+    if (file) await wipe(file.r2_key, env);
   }
   return json({ ok: true });
 }
@@ -159,7 +160,7 @@ export async function clearStories(env: Env): Promise<void> {
     env.DB.prepare('DELETE FROM stories WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(results.map((r) => r.id))),
     env.DB.prepare('DELETE FROM media WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(files.map((r) => r.media))),
   ]);
-  if (files.length) await env.MEDIA.delete(files.map((r) => r.r2_key!));
+  if (files.length) await wipe(files.map((r) => r.r2_key!), env);
 }
 
 // "Me too". Once enough people are in, it becomes a real plan with its own camera and soundtrack.

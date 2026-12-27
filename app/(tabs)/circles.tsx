@@ -90,7 +90,7 @@ export default function CirclesScreen() {
     const circle = circles.find((c) => c.id === id), on = at === index, unread = circle?.unreadCount ?? 0, live = news.get(id)?.some((n) => n.hot || n.button);
     return (
       <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={circle ? `Go to ${circle.name}${unread ? `, ${unread} new` : live ? ', something is on' : ''}` : 'Add another circle'} onPress={() => go(index)} style={{ width: SMALL, height: SMALL }}>
-        <View style={[s.small, !on && { opacity: 0.66 }]}>{circle ? <Cover circle={circle} /> : <Ionicons name="add" size={26} color={Ink.text} />}</View>
+        <View style={[s.small, !on && { opacity: 0.66 }]}>{circle ? <Cover small circle={circle} /> : <Ionicons name="add" size={26} color={Ink.text} />}</View>
         {on && <View pointerEvents="none" style={s.ring} />}
         {unread || live ? <View style={s.dot} /> : null}
       </Pressable>
@@ -111,7 +111,7 @@ export default function CirclesScreen() {
             <View style={{ paddingHorizontal: 12, paddingBottom: 100 }}>
               {found.map((c) => (
                 <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.name} onPress={() => { looking.current = c.id; setQuery(null); }} style={({ pressed }) => [s.row, pressed && { backgroundColor: Ink.raised }]}>
-                  <View style={s.small}><Cover circle={c} /></View>
+                  <View style={s.small}><Cover small circle={c} /></View>
                   <T as="label" numberOfLines={1} style={{ flex: 1, fontSize: 17 }}>{c.name}</T>
                   {c.unreadCount ? <View style={[s.dot, { position: 'relative', top: 0, right: 0 }]} /> : null}
                 </Pressable>

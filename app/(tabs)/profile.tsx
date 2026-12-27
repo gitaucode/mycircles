@@ -124,7 +124,7 @@ export default function YouScreen() {
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 16 }}>
                     {circles.map((circle) => (
                       <Pressable key={circle.id} accessibilityRole="button" accessibilityLabel={circle.name} onPress={() => router.push(`/circle/${circle.id}/detail`)} style={{ width: 70, alignItems: 'center', gap: 6 }}>
-                        <View style={s.circle}><Cover circle={circle} /></View>
+                        <View style={s.circle}><Cover small circle={circle} /></View>
                         <T as="small" color={Ink.muted} numberOfLines={1} style={{ fontSize: 13 }}>{circle.name}</T>
                       </Pressable>
                     ))}

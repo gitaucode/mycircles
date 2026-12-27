@@ -29,7 +29,7 @@ function Stories({ rings }: { rings: Ring[] }) {
         if (!circle) return null;
         return (
           <Pressable key={ring.circleId} accessibilityRole="button" accessibilityLabel={`${circle.name} story${ring.unseen ? `, ${ring.unseen} new` : ''}, last from ${ring.last.name}`} onPress={() => router.push(`/story/${ring.circleId}`)} style={s.story}>
-            <View style={[s.ring, { borderColor: ring.unseen ? Ink.accent : Ink.chosen }]}><View style={s.disc}><Cover circle={circle} /></View>
+            <View style={[s.ring, { borderColor: ring.unseen ? Ink.accent : Ink.chosen }]}><View style={s.disc}><Cover small circle={circle} /></View>
               <View style={s.who}><Face face={ring.last.face} size={30} edge={Ink.white} /></View>
             </View>
             <T as="small" color={ring.unseen ? Ink.text : Ink.muted} numberOfLines={1} style={{ textAlign: 'center', fontSize: 13 }}>{circle.name}</T>

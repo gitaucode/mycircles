@@ -1,3 +1,4 @@
+import Pic from '../components/Pic';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,7 +38,7 @@ export default function ReportsScreen() {
               <T as="small" color={Ink.muted}>{WHAT[r.kind]} from {r.name}, {ago(r.at)}</T>
             </View>
             {r.text ? <T>{r.text}</T> : null}
-            {r.photoUri ? <Image source={{ uri: r.photoUri }} accessibilityLabel="The reported photo" resizeMode="cover" style={{ width: '100%', aspectRatio: 1.2, borderRadius: 16 }} /> : null}
+            {r.photoUri ? <Pic uri={r.photoUri} accessibilityLabel="The reported photo" resizeMode="cover" style={{ width: '100%', aspectRatio: 1.2, borderRadius: 16 }} /> : null}
             {r.against > 1 || r.hidden ? <T as="small" color={Ink.hot}>{r.against > 1 ? `${r.against} open reports about this person. ` : ''}{r.hidden ? 'Hidden until you decide.' : ''}</T> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {r.canRemove && <Button label="Remove it" kind="danger" onPress={() => setRemoving(r)} style={{ flex: 1, minHeight: 46 }} />}

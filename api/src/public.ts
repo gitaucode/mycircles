@@ -2,6 +2,7 @@
 //
 // One rule runs through this file. A person can have a different name inside a circle, and nothing here may connect the two.
 // So people are known here by username, and their internal id is never sent.
+import { wipe } from './files';
 import type { Env } from './index';
 import { clock, starsOf } from './stars';
 import { linkIn, LinkInfo, savedLinks } from './links';
@@ -117,7 +118,7 @@ async function removePost(id: string, env: Env): Promise<void> {
   const gone = await env.DB.prepare('DELETE FROM posts WHERE id = ? RETURNING media_id').bind(id).first<{ media_id: string | null }>();
   if (!gone?.media_id) return;
   const file = await env.DB.prepare('DELETE FROM media WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE photo_media_id = media.id) RETURNING r2_key').bind(gone.media_id).first<{ r2_key: string }>();
-  if (file) await env.MEDIA.delete(file.r2_key);
+  if (file) await wipe(file.r2_key, env);
 }
 
 // ─── One post and its comments ────────────────────────────────────────────────

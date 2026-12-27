@@ -1,3 +1,4 @@
+import Pic, { sized } from './Pic';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
@@ -22,8 +23,8 @@ const openPost = (id: string) => router.push(`/post/${id}`);
 // Shown at its own shape, within reason, so nobody's head is cut off.
 function Photo({ uri, label, veil }: { uri: string; label: string; veil?: string }) {
   const [ratio, setRatio] = useState(1);
-  useEffect(() => { Image.getSize(uri, (w, h) => w && h && setRatio(Math.min(1.6, Math.max(0.8, w / h))), () => {}); }, [uri]);
-  const photo = <Image source={{ uri }} accessibilityLabel={label} resizeMode="cover" style={{ width: '100%', aspectRatio: ratio, backgroundColor: Ink.wash }} />;
+  useEffect(() => { Image.getSize(sized(uri, 'm'), (w, h) => w && h && setRatio(Math.min(1.6, Math.max(0.8, w / h))), () => {}); }, [uri]);
+  const photo = <Pic uri={uri} accessibilityLabel={label} resizeMode="cover" style={{ width: '100%', aspectRatio: ratio, backgroundColor: Ink.wash }} />;
   return veil ? <Veiled uri={uri} id={veil} ratio={ratio}>{photo}</Veiled> : photo;
 }
 
@@ -95,7 +96,7 @@ export default function FeedCard({ item, me, onGone, whole, onComment }: { item:
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={`Watch ${item.title}`} onPress={() => router.push(`/moment/${item.id}`)} style={({ pressed }) => [s.post, pressed && { opacity: 0.85 }]}>
         <View style={s.head}>
-          <View style={s.circle}><Cover circle={circles.find((c) => c.id === item.circleId)} /></View>
+          <View style={s.circle}><Cover small circle={circles.find((c) => c.id === item.circleId)} /></View>
           <View style={{ flex: 1 }}>
             <T as="label" numberOfLines={1} style={{ fontFamily: Font.strong }}>{item.title}</T>
             <T as="small" color={Ink.muted} numberOfLines={1}>{item.circleName}, {ago(item.at)}</T>

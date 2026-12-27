@@ -1,3 +1,4 @@
+import Pic, { sized } from '../../components/Pic';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, Image, Platform, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -111,7 +112,7 @@ function SharedCamera({ moment, reload }: { moment: Moment; reload: () => void }
             <View style={s.wall}>
               {moment.photos.map((p) => (
                 <View key={p.id} style={s.print}>
-                  <Image source={{ uri: p.url }} style={StyleSheet.absoluteFill} />
+                  <Pic uri={p.url} size="s" style={StyleSheet.absoluteFill} />
                   <View style={{ position: 'absolute', top: 4, right: 4 }}><IconButton icon="close" label="Remove your photo" size={16} back="rgba(10,8,14,0.55)" onPress={() => remove(p)} /></View>
                 </View>
               ))}
@@ -163,7 +164,7 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
     return () => run.stop();
   }, [at, paused, ended, progress]);
   // Have the next picture ready before its turn.
-  useEffect(() => { const next = photos[at + 1]; if (next) Image.prefetch(next.url).catch(() => {}); }, [at, photos]);
+  useEffect(() => { const next = photos[at + 1]; if (next) Image.prefetch(sized(next.url, 'm')).catch(() => {}); }, [at, photos]);
 
   async function like(photo: MomentPhoto) {
     const liked = !photo.liked;
@@ -241,7 +242,7 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
           <View style={s.wall}>
             {photos.map((p, i) => (
               <Pressable key={p.id} accessibilityRole="imagebutton" accessibilityLabel={`Photo from ${p.name}`} disabled={making !== null} onPress={() => { setPaused(false); setAt(i); }} style={s.print}>
-                <Image source={{ uri: p.url }} style={StyleSheet.absoluteFill} />
+                <Pic uri={p.url} size="s" style={StyleSheet.absoluteFill} />
                 {p.likes > 0 && <View style={s.likes}><Ionicons name="heart" size={12} color={Ink.text} /><T as="small" color={Ink.text} style={{ fontSize: 13 }}>{p.likes}</T></View>}
               </Pressable>
             ))}
@@ -256,7 +257,7 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
       {photo ? (
         <>
           <Backdrop circle={{ coverUri: photo.url }} dim={0.25} />
-          <Animated.Image source={{ uri: photo.url }} resizeMode={width > 700 ? 'contain' : 'cover'} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', transform: [{ scale: zoom }] }]} />
+          <Animated.Image source={{ uri: sized(photo.url, 'm') }} resizeMode={width > 700 ? 'contain' : 'cover'} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', transform: [{ scale: zoom }] }]} />
         </>
       ) : <Cover circle={{ coverUri: photos[0].url }} blur={30} />}
       <LinearGradient pointerEvents="none" colors={['rgba(10,8,14,0.6)', 'rgba(10,8,14,0)', 'rgba(10,8,14,0)', 'rgba(10,8,14,0.7)']} locations={[0, 0.22, 0.65, 1]} style={StyleSheet.absoluteFill} />

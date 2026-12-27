@@ -6,6 +6,7 @@ import { BackHandler, Platform,
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Pic from './Pic';
 import { USER_AVATARS } from '../constants/assets';
 import { Font, glowOf, Ink, Night, softOf, toNight } from '../constants/theme';
 import { isLight } from '../lib/look';
@@ -97,12 +98,13 @@ export function Field({ label, hint, error, style, quietLabel, ...input }: TextI
 // A person. Coloured initials until they choose a picture, so no two strangers look the same.
 export function Face({ face, size = 40, edge }: { face?: Partial<FaceData> | null; size?: number; edge?: string }) {
   const [back, front] = softOf(face?.gradientIndex);
-  const source = face?.photoUri ? { uri: face.photoUri } : face?.avatarId ? USER_AVATARS[face.avatarId] : undefined;
+  const source = face?.avatarId ? USER_AVATARS[face.avatarId] : undefined;
   const round = { width: size, height: size, borderRadius: size / 2 };
   return (
     <View style={[round, { backgroundColor: back, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
       edge ? { borderWidth: 2, borderColor: edge } : null]}>
-      {source ? <Image source={source} style={{ width: '100%', height: '100%' }} />
+      {face?.photoUri ? <Pic uri={face.photoUri} size={size > 100 ? 'm' : 's'} style={{ width: '100%', height: '100%' }} />
+        : source ? <Image source={source} style={{ width: '100%', height: '100%' }} />
         : <Text style={{ fontFamily: Font.medium, fontSize: size * (size < 34 ? 0.42 : 0.36), color: front }}>{face?.initials || '?'}</Text>}
     </View>
   );
@@ -130,15 +132,16 @@ export function Cluster({ faces = [], size = 54, edge = Ink.white }: { faces?: P
 type Covered = Partial<Pick<Circle, 'coverUri' | 'faces' | 'gradientIndex'>>;
 
 // The circle's photo. Until it has one, a member's picture stands in, then a plain glow.
-export function Cover({ circle, blur = 0 }: { circle?: Covered | null; blur?: number }) {
+// `small` is for thumbnails.
+export function Cover({ circle, blur = 0, small }: { circle?: Covered | null; blur?: number; small?: boolean }) {
   const person = circle?.faces?.find((f) => f.photoUri || (f.avatarId && USER_AVATARS[f.avatarId]));
   const uri = circle?.coverUri ?? person?.photoUri;
-  const source = uri ? { uri } : person?.avatarId ? USER_AVATARS[person.avatarId] : null;
+  const drawn = !uri && person?.avatarId ? USER_AVATARS[person.avatarId] : null;
+  const look = { resizeMode: 'cover' as const, blurRadius: blur, style: [StyleSheet.absoluteFill, { width: '100%' as const, height: '100%' as const }, blur ? { transform: [{ scale: 1.5 }] } : null] };
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
       <LinearGradient colors={glowOf(circle?.gradientIndex)} style={StyleSheet.absoluteFill} />
-      {source && <Image source={source} resizeMode="cover" blurRadius={blur}
-        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }, blur ? { transform: [{ scale: 1.5 }] } : null]} />}
+      {uri ? <Pic uri={uri} size={small ? 's' : 'm'} {...look} /> : drawn ? <Image source={drawn} {...look} /> : null}
     </View>
   );
 }

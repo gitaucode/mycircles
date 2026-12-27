@@ -1,5 +1,6 @@
 // ─── Environment ─────────────────────────────────────────────────────────────
 
+import { smaller, SIZES, wipe } from './files';
 import { clearGhosts, publicRoutes, canShare } from './public';
 import { cardFor, clock, isSign, sharedToday, starRoutes } from './stars';
 import { canEmail, changePassword, forgotPassword, resetPassword } from './password';
@@ -506,7 +507,7 @@ async function deleteCircle(circleId: string, userId: string, env: Env): Promise
     for (let i = 0; i < media.length; i += 50) {
       const chunk = media.slice(i, i + 50);
       await env.DB.batch(chunk.map(m => env.DB.prepare('DELETE FROM media WHERE id = ?').bind(m.id)));
-      await env.MEDIA.delete(chunk.map(m => m.r2_key));
+      await wipe(chunk.map(m => m.r2_key), env);
     }
     await room(circleId, env).disconnect();
   } else {
@@ -791,7 +792,7 @@ async function deleteAccount(request: Request, userId: string, env: Env): Promis
     ...['moment_likes', 'message_reactions'].map(table => env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId)),
     env.DB.prepare('DELETE FROM media WHERE owner_user_id = ?').bind(userId),
   ]);
-  for (let i = 0; i < files.length; i += 500) await env.MEDIA.delete(files.slice(i, i + 500).map(f => f.r2_key));
+  for (let i = 0; i < files.length; i += 500) await wipe(files.slice(i, i + 500).map(f => f.r2_key), env);
   await Promise.all(joined.map(c => room(c.circle_id, env).disconnect(userId)));
   return json({ ok: true });
 }
@@ -815,7 +816,7 @@ async function setCover(request: Request, circleId: string, userId: string, orig
     const gone = await env.DB.prepare(
       'DELETE FROM media WHERE id = ? AND NOT EXISTS (SELECT 1 FROM messages WHERE media_id = media.id) RETURNING r2_key'
     ).bind(old.cover_media_id).first<{ r2_key: string }>();
-    if (gone) await env.MEDIA.delete(gone.r2_key);
+    if (gone) await wipe(gone.r2_key, env);
   }
   return getCircle(circleId, userId, origin, env);
 }
@@ -850,7 +851,7 @@ async function deleteMessage(id: string, userId: string, env: Env): Promise<Resp
     await env.DB.prepare('UPDATE circles SET cover_media_id = NULL WHERE cover_media_id = ?').bind(message.media_id).run();
     const media = await env.DB.prepare('DELETE FROM media WHERE id = ? RETURNING r2_key')
       .bind(message.media_id).first<{ r2_key: string }>();
-    if (media) await env.MEDIA.delete(media.r2_key);
+    if (media) await wipe(media.r2_key, env);
   }
   await room(message.circle_id, env).broadcast(JSON.stringify({ event: 'deleted', id }));
   return json({ ok: true });
@@ -1017,7 +1018,7 @@ async function deletePlan(planId: string, userId: string, env: Env): Promise<Res
     env.DB.prepare("DELETE FROM messages WHERE plan_id = ? AND type = 'moment'").bind(planId),
     env.DB.prepare('DELETE FROM plans WHERE id = ?').bind(planId),
   ]);
-  for (let i = 0; i < results.length; i += 500) await env.MEDIA.delete(results.slice(i, i + 500).map(m => m.r2_key));
+  for (let i = 0; i < results.length; i += 500) await wipe(results.slice(i, i + 500).map(m => m.r2_key), env);
   return json({ ok: true });
 }
 
@@ -1130,7 +1131,7 @@ async function momentPhotoAction(request: Request, photoId: string, userId: stri
   if (request.method === 'DELETE') {
     if (photo.user_id !== userId) return json({ message: 'You can only remove your own photos' }, { status: 403 });
     const media = await env.DB.prepare('DELETE FROM media WHERE id = ? RETURNING r2_key').bind(photo.media_id).first<{ r2_key: string }>();
-    if (media) await env.MEDIA.delete(media.r2_key);
+    if (media) await wipe(media.r2_key, env);
     return json({ ok: true });
   }
   if (phaseOf(plan) !== 'revealed') return notFound();
@@ -1290,11 +1291,13 @@ async function getMedia(id: string, userId: string | null, url: URL, env: Env): 
       || (media.circle_id !== null && await isCircleMember(media.circle_id, userId, env) && !await isSealed(id, env))));
   if (!allowed) return notFound();
 
-  const object = await env.MEDIA.get(media.r2_key);
-  if (!object) return notFound();
-  return new Response(object.body, {
+  const size = url.searchParams.get('size') ?? '';
+  const copy = size in SIZES && media.content_type.startsWith('image/') ? await smaller(id, media.r2_key, size, env) : null;
+  const body = copy ?? (await env.MEDIA.get(media.r2_key))?.body;
+  if (!body) return notFound();
+  return new Response(body, {
     headers: {
-      'Content-Type': media.content_type,
+      'Content-Type': copy ? 'image/jpeg' : media.content_type,
       'Cache-Control': 'private, max-age=86400',
       'X-Content-Type-Options': 'nosniff',
       'Access-Control-Allow-Origin': '*',

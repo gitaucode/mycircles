@@ -1,3 +1,4 @@
+import Pic from './Pic';
 import React, { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
@@ -38,7 +39,7 @@ export default function SharedPost({ id, wide, onHold }: { id: string; wide?: bo
       </View>
       {words ? <T numberOfLines={post?.photoUri ? 2 : 5} style={{ paddingHorizontal: 13, paddingBottom: 12, fontSize: 16, lineHeight: 22 }}>{words}</T> : null}
       {post?.photoUri ? (() => {
-        const ratio = wide ? 1.2 : 1, photo = <Image source={{ uri: post.photoUri }} resizeMode="cover" style={{ width: '100%', aspectRatio: ratio, backgroundColor: Ink.wash }} />;
+        const ratio = wide ? 1.2 : 1, photo = <Pic uri={post.photoUri} resizeMode="cover" style={{ width: '100%', aspectRatio: ratio, backgroundColor: Ink.wash }} />;
         return post.sensitive && !post.mine ? <Veiled uri={post.photoUri} id={post.id} ratio={ratio}>{photo}</Veiled> : photo;
       })() : null}
     </Pressable>

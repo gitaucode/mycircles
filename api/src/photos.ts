@@ -1,5 +1,6 @@
 // Looks at a photo before strangers can see it. Only for what is public: photos posted to Everyone, profile photos, and covers of circles people can find.
 // Photos inside a circle are private and never come through here.
+import { wipe } from './files';
 import type { Env } from './index';
 import { b64 } from './shared';
 
@@ -72,7 +73,7 @@ export const HELD: Record<Reason, string> = {
 
 export async function dropPhoto(mediaId: string, env: Env) {
   const file = await env.DB.prepare('DELETE FROM media WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE photo_media_id = media.id) RETURNING r2_key').bind(mediaId).first<{ r2_key: string }>();
-  if (file) await env.MEDIA.delete(file.r2_key);
+  if (file) await wipe(file.r2_key, env);
 }
 // Someone tried to post a photo that may sexualise a child. The photo is not kept, but whoever looks after the app must know about the person.
 export const flagPerson = (userId: string, env: Env) => env.DB.prepare(

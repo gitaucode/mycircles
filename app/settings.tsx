@@ -8,7 +8,10 @@ import Toggle from '../components/Toggle';
 import { useToast } from '../providers/ToastProvider';
 import { Ink } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
+import { changeLook, look } from '../lib/look';
 import { openPrivacy, openRules } from '../lib/links';
+
+const LOOKS = [['phone', 'Same as phone', 'phone-portrait-outline'], ['light', 'Light', 'sunny-outline'], ['dark', 'Dark', 'moon-outline']] as const;
 
 type Row = { label: string; icon: keyof typeof Ionicons.glyphMap; go: () => void; danger?: boolean };
 
@@ -49,10 +52,22 @@ export default function SettingsScreen() {
         <View style={[s.group, { paddingHorizontal: 18, paddingVertical: 12 }]}>
           <Toggle label="Let people find me" note={`Off means only someone who types ${user?.username} exactly will find you.`} on={user?.findable !== false} onChange={(findable) => { updateUser({ findable }).catch(() => toast.show('Not saved. Try again.', 'error')); }} />
         </View>
+        <View style={[s.group, { paddingHorizontal: 18, paddingVertical: 15, gap: 12 }]}>
+          <T as="label" accessibilityRole="header">Look</T>
+          <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: 8 }}>
+            {LOOKS.map(([id, name, icon]) => (
+              <Pressable key={id} accessibilityRole="radio" accessibilityLabel={name} accessibilityState={{ checked: look === id }} aria-checked={look === id}
+                onPress={() => { if (look !== id) changeLook(id).catch(() => toast.show('Close the app and open it again to see it.', 'info')); }} style={[s.look, look === id && { backgroundColor: Ink.text }]}>
+                <Ionicons name={icon} size={20} color={look === id ? Ink.white : Ink.text} />
+                <T as="label" color={look === id ? Ink.white : Ink.text} style={{ fontSize: 14, lineHeight: 18 }}>{name}</T>
+              </Pressable>
+            ))}
+          </View>
+        </View>
         {groups.map((rows, i) => (
           <View key={i} style={s.group}>
             {rows.map((row, n) => (
-              <Pressable key={row.label} accessibilityRole="button" accessibilityLabel={row.label} onPress={row.go} style={({ pressed }) => [s.row, n > 0 && s.line, pressed && { backgroundColor: '#2C2A33' }]}>
+              <Pressable key={row.label} accessibilityRole="button" accessibilityLabel={row.label} onPress={row.go} style={({ pressed }) => [s.row, n > 0 && s.line, pressed && { backgroundColor: Ink.pressed }]}>
                 <Ionicons name={row.icon} size={21} color={row.danger ? Ink.danger : Ink.text} />
                 <T as="label" color={row.danger ? Ink.danger : Ink.text} style={{ flex: 1 }}>{row.label}</T>
                 {!row.danger && row.label !== 'Log out' && <Ionicons name="chevron-forward" size={17} color={Ink.muted} />}
@@ -69,7 +84,8 @@ export default function SettingsScreen() {
 }
 
 const s = StyleSheet.create({
-  group: { marginHorizontal: 16, borderRadius: 22, overflow: 'hidden', backgroundColor: '#1B1920' },
+  look: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 64, paddingHorizontal: 8, borderRadius: 18, backgroundColor: Ink.field },
+  group: { marginHorizontal: 16, borderRadius: 22, overflow: 'hidden', backgroundColor: Ink.raised },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54, paddingHorizontal: 18 },
-  line: { borderTopWidth: 1, borderTopColor: '#2A2831' },
+  line: { borderTopWidth: 1, borderTopColor: Ink.line },
 });

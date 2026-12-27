@@ -110,9 +110,9 @@ export default function PostScreen() {
 const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 54, paddingHorizontal: 8 },
   page: { paddingBottom: 20, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  list: { gap: 18, paddingLeft: 16, paddingRight: 6, paddingTop: 16, marginTop: 4, borderTopWidth: 1, borderTopColor: '#25232B' },
+  list: { gap: 18, paddingLeft: 16, paddingRight: 6, paddingTop: 16, marginTop: 4, borderTopWidth: 1, borderTopColor: Ink.line },
   foot: { paddingHorizontal: 12, paddingVertical: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  write: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, borderRadius: 26, padding: 4, paddingLeft: 18, backgroundColor: '#211F27' },
+  write: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, borderRadius: 26, padding: 4, paddingLeft: 18, backgroundColor: Ink.field },
   input: { flex: 1, minHeight: 44, maxHeight: 130, paddingVertical: 11, fontFamily: Font.regular, fontSize: 16, lineHeight: 22, color: Ink.text, ...(Platform.OS === 'web' ? { outlineStyle: 'none', fieldSizing: 'content' } as any : null) },
   empty: { alignItems: 'center', gap: 16, padding: 40 },
 });

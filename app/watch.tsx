@@ -6,8 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Player, { playsHere } from '../components/Player';
 import { openLink } from '../components/LinkCard';
-import { Backdrop, Button, Face, glass, goBack, IconButton, T } from '../components/ui';
-import { Font, Ink } from '../constants/theme';
+import { Backdrop, Button, Face, nightGlass as glass, goBack, IconButton, T, night } from '../components/ui';
+import { Font, Night as Ink } from '../constants/theme';
 import { getWatch, postMessage, reactTo, WatchItem } from '../data/api';
 import { useAuth } from '../contexts/AuthContext';
 import { ago } from '../lib/ago';
@@ -69,7 +69,7 @@ function Video({ item, height, live, sound, onSound, me }: { item: WatchItem; he
 const snapParent = Platform.OS === 'web' ? ({ scrollSnapType: 'y mandatory', overscrollBehavior: 'contain' } as any) : null;
 const snapChild = Platform.OS === 'web' ? ({ scrollSnapAlign: 'start', scrollSnapStop: 'always' } as any) : null;
 
-export default function WatchScreen() {
+function WatchScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const window = useWindowDimensions();
@@ -110,3 +110,5 @@ const s = StyleSheet.create({
   input: { flex: 1, height: 46, borderRadius: 23, paddingHorizontal: 17, fontFamily: Font.regular, fontSize: 16, color: Ink.text, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } as any : null) },
   sound: { position: 'absolute', right: 14, flexDirection: 'row', alignItems: 'center', gap: 7, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: 'rgba(10,8,14,0.6)' },
 });
+
+export default night(WatchScreen);

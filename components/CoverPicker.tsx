@@ -2,7 +2,7 @@ import React from 'react';
 import { Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Button, Cover, T } from './ui';
+import { Button, Cover, T, OnPhoto } from './ui';
 import { Ink } from '../constants/theme';
 import { SITE } from '../constants/server';
 import { useToast } from '../providers/ToastProvider';
@@ -28,7 +28,7 @@ export default function CoverPicker({ name, value, onChange }: { name: string; v
       <View style={s.card}>
         <Cover circle={{ coverUri: value ?? undefined }} />
         <LinearGradient colors={['rgba(10,8,14,0)', 'rgba(10,8,14,0.9)']} locations={[0.45, 1]} style={StyleSheet.absoluteFill} />
-        <T as="title" numberOfLines={2}>{name}</T>
+        <OnPhoto><T as="title" numberOfLines={2}>{name}</T></OnPhoto>
       </View>
       <T color={Ink.soft} style={{ textAlign: 'center' }}>A photo of all of you works best. Anyone in the circle can change it later.</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
@@ -53,8 +53,8 @@ export default function CoverPicker({ name, value, onChange }: { name: string; v
 }
 
 const s = StyleSheet.create({
-  card: { width: 232, height: 300, borderRadius: 34, overflow: 'hidden', justifyContent: 'flex-end', padding: 20, backgroundColor: '#25232B' },
+  card: { width: 232, height: 300, borderRadius: 34, overflow: 'hidden', justifyContent: 'flex-end', padding: 20, backgroundColor: Ink.wash },
   ready: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
   option: { padding: 3, borderRadius: 22, borderWidth: 2.5, borderColor: 'transparent' },
-  small: { width: 66, height: 82, borderRadius: 17, backgroundColor: '#25232B' },
+  small: { width: 66, height: 82, borderRadius: 17, backgroundColor: Ink.wash },
 });

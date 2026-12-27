@@ -5,7 +5,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
-import { Action, ActionMenu, Backdrop, Button, Confirm, Cover, glass, Face, Field, goBack, IconButton, T } from '../../../components/ui';
+import { Action, ActionMenu, Backdrop, Button, Confirm, Cover, glass, Face, Field, goBack, IconButton, T, OnPhoto } from '../../../components/ui';
 import { Font, Ink } from '../../../constants/theme';
 import {
   addCircleMember, AuthUser, Member, removeMember, CircleDetails, deleteCircle, CircleStars, getCircleDetails, getHome, getStars, Home, setStarsOff,
@@ -122,7 +122,7 @@ export default function CircleScreen() {
         <View style={{ height: Math.min(460, height * 0.52) }}>
           <Cover circle={circle} />
           <LinearGradient pointerEvents="none" colors={['rgba(10,8,14,0.35)', 'rgba(10,8,14,0)', 'rgba(10,8,14,0.6)', 'rgba(10,8,14,0.9)']} locations={[0, 0.35, 0.78, 1]} style={StyleSheet.absoluteFill} />
-          <View style={[s.heroBar, { paddingTop: insets.top + 8 }]}>
+          <OnPhoto><View style={[s.heroBar, { paddingTop: insets.top + 8 }]}>
             <IconButton icon="chevron-back" label="Back" size={22} back="rgba(10,8,14,0.45)" onPress={goBack} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <IconButton icon="camera-outline" label="Change cover photo" size={21} back="rgba(10,8,14,0.45)" onPress={() => router.push({ pathname: '/modal/cover', params: { id } })} />
@@ -132,7 +132,7 @@ export default function CircleScreen() {
           <View style={s.heroWords}>
             <T as="title" style={{ textAlign: 'center', fontSize: 38, lineHeight: 41 }}>{circle?.name ?? ''}</T>
             <T color={Ink.soft}>{circle ? `${circle.memberCount} ${circle.memberCount === 1 ? 'person' : 'people'}` : ''}</T>
-          </View>
+          </View></OnPhoto>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={`Chat${unread ? `, ${unread} new` : ''}`} onPress={() => router.push(`/circle/${id}/chat`)} style={({ pressed }) => [s.chat, pressed && { opacity: 0.85 }]}>
           <View style={s.bubble}><Ionicons name="chatbubble" size={21} color={Ink.white} /></View>
@@ -140,13 +140,13 @@ export default function CircleScreen() {
             <T as="label" style={{ fontSize: 17 }}>Chat</T>
             <T numberOfLines={1} color={unread ? Ink.text : Ink.soft} style={{ fontSize: 15, lineHeight: 20 }}>{circle?.lastMessage ? plainLinks(circle.lastMessage) : 'Say the first word'}</T>
           </View>
-          {unread ? <View style={s.count}><T style={{ fontSize: 13, lineHeight: 17, fontFamily: Font.strong }}>{unread > 99 ? '99+' : unread}</T></View> : <Ionicons name="chevron-forward" size={20} color={Ink.soft} />}
+          {unread ? <View style={s.count}><T color={Ink.on} style={{ fontSize: 13, lineHeight: 17, fontFamily: Font.strong }}>{unread > 99 ? '99+' : unread}</T></View> : <Ionicons name="chevron-forward" size={20} color={Ink.soft} />}
         </Pressable>
         {stars?.card && (
           <Pressable accessibilityRole="button" accessibilityLabel={`Today’s stars: ${stars.card.line} See everyone’s`} onPress={() => router.push(`/stars/${id}`)} style={({ pressed }) => [s.stars, pressed && { opacity: 0.85 }]}>
             <StarCard sign={stars.card.sign} title="Today’s stars" line={stars.card.line}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                {stars.card.people.slice(0, 5).map((p, i) => <View key={p.id} style={{ marginLeft: i ? -9 : 0 }}><Face face={p.face} size={32} edge="#1D1B21" /></View>)}
+                {stars.card.people.slice(0, 5).map((p, i) => <View key={p.id} style={{ marginLeft: i ? -9 : 0 }}><Face face={p.face} size={32} edge={Ink.raised} /></View>)}
                 <T as="label" color={GOLD} style={{ flex: 1, textAlign: 'right', fontSize: 15 }}>See everyone’s</T>
                 <Ionicons name="chevron-forward" size={17} color={GOLD} />
               </View>
@@ -313,7 +313,7 @@ function Invite({ id, name, token, memberIds }: { id: string; name: string; toke
 const s = StyleSheet.create({
   heroBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 14 },
   heroWords: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', gap: 4, paddingHorizontal: 24, paddingBottom: 20 },
-  chat: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 68, marginHorizontal: 16, marginTop: 10, marginBottom: 14, padding: 10, paddingRight: 16, borderRadius: 34, backgroundColor: 'rgba(46,42,54,0.82)' },
+  chat: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 68, marginHorizontal: 16, marginTop: 10, marginBottom: 14, padding: 10, paddingRight: 16, borderRadius: 34, backgroundColor: Ink.slab },
   stars: { marginHorizontal: 16, marginBottom: 14 },
   bubble: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: Ink.text },
   count: { minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: Ink.accent },

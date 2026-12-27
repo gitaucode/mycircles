@@ -79,7 +79,7 @@ export function CirclesToJoin() {
 }
 
 const s = StyleSheet.create({
-  card: { marginHorizontal: 16, marginTop: 6, marginBottom: 14, padding: 18, gap: 16, borderRadius: 28, backgroundColor: '#1D1B21' },
+  card: { marginHorizontal: 16, marginTop: 6, marginBottom: 14, padding: 18, gap: 16, borderRadius: 28, backgroundColor: Ink.raised },
   go: { flex: 1, minHeight: 48, paddingHorizontal: 10 },
-  join: { gap: 16, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 18, borderTopWidth: 1, borderTopColor: '#25232B' },
+  join: { gap: 16, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 18, borderTopWidth: 1, borderTopColor: Ink.line },
 });

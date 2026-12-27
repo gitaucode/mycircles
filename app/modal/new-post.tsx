@@ -101,7 +101,7 @@ export default function NewPost() {
     <Pressable accessibilityRole="radio" accessibilityLabel={name} aria-checked={wants === id} onPress={() => { setWants(id); if (id === 'everyone') setChoosing(false); }} style={s.option}>
       <Ionicons name={icon} size={22} color={Ink.text} />
       <View style={{ flex: 1 }}><T as="label">{name}</T><T as="small" color={Ink.muted}>{note}</T></View>
-      <Ionicons name={wants === id ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={wants === id ? Ink.accent : Ink.muted} />
+      <Ionicons name={wants === id ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={wants === id ? Ink.hot : Ink.muted} />
     </Pressable>
   );
   return (
@@ -121,7 +121,7 @@ export default function NewPost() {
           </View>
           {refused ? (
             <View accessibilityRole="alert" style={s.refused}>
-              <Ionicons name="alert-circle-outline" size={23} color={Ink.accent} />
+              <Ionicons name="alert-circle-outline" size={23} color={Ink.hot} />
               <T style={{ flex: 1, fontSize: 15, lineHeight: 21 }}>{refused} {text.trim() ? 'Your words are still here. You can post them alone or pick another photo.' : 'You can pick another photo.'}</T>
             </View>
           ) : null}
@@ -146,12 +146,12 @@ export default function NewPost() {
         {haunting && everyone && (
           <View style={[s.choices, { padding: 16, gap: 13 }]} accessibilityRole="radiogroup">
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
-              <Ghost size={30} filled eyes="#1D1B21" />
+              <Ghost size={30} filled eyes={Ink.raised} />
               <View style={{ flex: 1 }}><T as="label">Ghost post</T><T as="small" color={Ink.muted}>It disappears by itself, with its comments. Someone can still take a screenshot.</T></View>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {GHOST.map(([hours, name]) => (
-                <Pressable key={hours} accessibilityRole="radio" accessibilityLabel={hours ? `Gone after ${name}` : 'Keep it'} aria-checked={ghost === hours} onPress={() => { setGhost(hours); setHaunting(false); }} style={[s.mark, { marginLeft: 0, backgroundColor: ghost === hours ? Ink.text : '#2C2A33' }]}>
+                <Pressable key={hours} accessibilityRole="radio" accessibilityLabel={hours ? `Gone after ${name}` : 'Keep it'} aria-checked={ghost === hours} onPress={() => { setGhost(hours); setHaunting(false); }} style={[s.mark, { marginLeft: 0, backgroundColor: ghost === hours ? Ink.text : Ink.pressed }]}>
                   <T as="label" color={ghost === hours ? Ink.white : Ink.text} style={{ fontSize: 15 }}>{name}</T>
                 </Pressable>
               ))}
@@ -159,9 +159,9 @@ export default function NewPost() {
           </View>
         )}
         <Pressable accessibilityRole="button" accessibilityLabel={circles.length ? `${who}. Change who sees it` : who} disabled={!circles.length || busy} onPress={() => { if (!choosing) Keyboard.dismiss(); setHaunting(false); setChoosing(!choosing); }} style={s.who}>
-          <Ionicons name={everyone ? 'globe-outline' : 'lock-closed'} size={everyone ? 18 : 16} color={Ink.accent} />
-          <T as="label" color={Ink.accent} numberOfLines={1} style={{ flexShrink: 1, fontSize: 15 }}>{who}</T>
-          {circles.length > 0 && <Ionicons name={choosing ? 'chevron-down' : 'chevron-up'} size={17} color={Ink.accent} />}
+          <Ionicons name={everyone ? 'globe-outline' : 'lock-closed'} size={everyone ? 18 : 16} color={Ink.hot} />
+          <T as="label" color={Ink.hot} numberOfLines={1} style={{ flexShrink: 1, fontSize: 15 }}>{who}</T>
+          {circles.length > 0 && <Ionicons name={choosing ? 'chevron-down' : 'chevron-up'} size={17} color={Ink.hot} />}
         </Pressable>
         <View style={s.tools}>
           <IconButton icon="image-outline" label="Choose a photo" size={26} disabled={busy} onPress={() => choose('library')} />
@@ -194,12 +194,12 @@ const s = StyleSheet.create({
   body: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 20, gap: 16 },
   words: { flex: 1, minHeight: 44, paddingTop: 9, paddingBottom: 6, paddingHorizontal: 0, textAlignVertical: 'top', fontFamily: Font.regular, fontSize: 20, lineHeight: 27, color: Ink.text, ...(Platform.OS === 'web' ? { outlineStyle: 'none', fieldSizing: 'content' } as any : null) },
   photo: { width: '100%', borderRadius: 22, backgroundColor: Ink.wash },
-  refused: { flexDirection: 'row', gap: 11, padding: 15, borderRadius: 22, backgroundColor: '#1D1B21' },
-  mark: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 42, paddingHorizontal: 14, marginLeft: 4, borderRadius: 21, backgroundColor: '#211F27' },
+  refused: { flexDirection: 'row', gap: 11, padding: 15, borderRadius: 22, backgroundColor: Ink.raised },
+  mark: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 42, paddingHorizontal: 14, marginLeft: 4, borderRadius: 21, backgroundColor: Ink.field },
   ghost: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minWidth: 44, minHeight: 42, borderRadius: 21, paddingHorizontal: 9 },
   drop: { position: 'absolute', top: 8, right: 8 },
-  choices: { flexGrow: 0, maxHeight: 320, marginHorizontal: 12, marginBottom: 8, borderRadius: 24, backgroundColor: '#1D1B21' },
+  choices: { flexGrow: 0, maxHeight: 320, marginHorizontal: 12, marginBottom: 8, borderRadius: 24, backgroundColor: Ink.raised },
   option: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 58, paddingHorizontal: 8 },
-  who: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingHorizontal: 18, borderTopWidth: 1, borderTopColor: '#25232B' },
-  tools: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 52, paddingHorizontal: 8, borderTopWidth: 1, borderTopColor: '#25232B' },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingHorizontal: 18, borderTopWidth: 1, borderTopColor: Ink.line },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 52, paddingHorizontal: 8, borderTopWidth: 1, borderTopColor: Ink.line },
 });

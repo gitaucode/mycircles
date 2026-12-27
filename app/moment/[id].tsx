@@ -5,9 +5,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
-import { Backdrop, Button, Cover, Face, glass, goBack, IconButton, T } from '../../components/ui';
+import { Backdrop, Button, Cover, Face, nightGlass as glass, goBack, IconButton, T, night } from '../../components/ui';
 import Soundtrack from '../../components/Soundtrack';
-import { Font, Ink } from '../../constants/theme';
+import { Font, Night as Ink } from '../../constants/theme';
 import { addMomentPhoto, getCircleDetails, getMoment, inviteLinkFor, likeMomentPhoto, Moment, MomentPhoto, removeMomentPhoto } from '../../data/api';
 import { editPhoto } from '../../lib/photoEditor';
 import { startPost } from '../../lib/startPhoto';
@@ -16,7 +16,7 @@ import { useToast } from '../../providers/ToastProvider';
 
 const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) : '');
 
-export default function MomentScreen() {
+function MomentScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [moment, setMoment] = useState<Moment | null>(null);
   const [failed, setFailed] = useState(false);
@@ -311,3 +311,5 @@ const s = StyleSheet.create({
   heart: { flexDirection: 'row', alignItems: 'center', gap: 7, minWidth: 56, height: 56, borderRadius: 28, paddingHorizontal: 15, justifyContent: 'center' },
   likes: { position: 'absolute', left: 7, bottom: 7, flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 8, borderRadius: 12, backgroundColor: 'rgba(10,8,14,0.6)' },
 });
+
+export default night(MomentScreen);

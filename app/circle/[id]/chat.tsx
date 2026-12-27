@@ -11,7 +11,7 @@ import { SKY } from '../../../constants/sky';
 import SharedPost, { SHARED } from '../../../components/SharedPost';
 import LinkCard, { openLink, playableLink, trimLink } from '../../../components/LinkCard';
 import VoiceNote, { clock } from '../../../components/VoiceNote';
-import { Font, Ink } from '../../../constants/theme';
+import { Font, Ink, Night } from '../../../constants/theme';
 import { useAuth } from '../../../contexts/AuthContext';
 import { answerDirect, ApiError, AuthUser, DirectThread, getCircleDetails, getDirect, uploadMedia } from '../../../data/api';
 import { useDirects } from '../../../hooks/useDirects';
@@ -94,7 +94,7 @@ function Bubble({ m, own, me, alone, onHold, onPhoto, onReact }: { m: Row; own: 
       </Pressable>
     );
   } else if (m.stars && SKY[m.stars]) {
-    content = <Pressable accessibilityRole="button" accessibilityLabel={`Today’s stars: ${m.text}`} onLongPress={onHold} onPress={() => router.push(`/stars/${m.circleId}`)}><StarCard sign={m.stars} title="Today’s stars" line={m.text ?? ''} style={{ width: 264, borderWidth: 1, borderColor: '#34313B' }} /></Pressable>;
+    content = <Pressable accessibilityRole="button" accessibilityLabel={`Today’s stars: ${m.text}`} onLongPress={onHold} onPress={() => router.push(`/stars/${m.circleId}`)}><StarCard sign={m.stars} title="Today’s stars" line={m.text ?? ''} style={{ width: 264, borderWidth: 1, borderColor: Ink.line }} /></Pressable>;
   } else {
     const link = m.type === 'text' ? playableLink(m.text) : undefined;
     const words = link ? (m.text ?? '').replace(link, '').replace(/\s{2,}/g, ' ').trim() : m.sharedPost && m.text === SHARED ? '' : m.text ?? ''; // the card stands in for the link
@@ -103,17 +103,17 @@ function Bubble({ m, own, me, alone, onHold, onPhoto, onReact }: { m: Row; own: 
         {m.replyTo && (
           <View style={[s.quote, { borderLeftColor: own ? '#8D8896' : Ink.soft }]}>
             <T as="small" color={front} style={{ fontFamily: Font.strong }}>{m.replyTo.name.split(' ')[0]}</T>
-            <T as="small" color={own ? '#55505F' : Ink.soft} numberOfLines={2}>{quoted(m.replyTo)}</T>
+            <T as="small" color={own ? Ink.quote : Ink.soft} numberOfLines={2}>{quoted(m.replyTo)}</T>
           </View>
         )}
         {m.story && (
           <View style={[s.quote, { borderLeftColor: own ? '#8D8896' : Ink.soft }]}>
             <T as="small" color={front} style={{ fontFamily: Font.strong }}>{m.story.userId === me ? 'Your story' : `${m.story.name.split(' ')[0]}'s story`}</T>
-            {m.story.text ? <T as="small" color={own ? '#55505F' : Ink.soft} numberOfLines={2}>{m.story.text}</T> : null}
+            {m.story.text ? <T as="small" color={own ? Ink.quote : Ink.soft} numberOfLines={2}>{m.story.text}</T> : null}
           </View>
         )}
         {m.type === 'voice'
-          ? <VoiceNote url={m.mediaUrl} durationMs={Number(m.voiceDuration) || 0} color={front} track={own ? '#D5D3DA' : 'rgba(255,255,255,0.3)'} />
+          ? <VoiceNote url={m.mediaUrl} durationMs={Number(m.voiceDuration) || 0} color={front} track={own ? Ink.quote : Ink.track} />
           : words ? <Words text={words} color={front} /> : null}
       </Pressable>
     );
@@ -403,7 +403,7 @@ export default function ChatScreen() {
         <View style={s.viewer}>
           {photo && <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="contain" />}
           <Pressable accessibilityLabel="Tap to close" style={StyleSheet.absoluteFill} onPress={() => setPhoto(null)} />
-          <View style={{ position: 'absolute', top: insets.top + 12, right: 12 }}><IconButton icon="close" label="Close photo" color={Ink.white} back="rgba(0,0,0,0.5)" onPress={() => setPhoto(null)} /></View>
+          <View style={{ position: 'absolute', top: insets.top + 12, right: 12 }}><IconButton icon="close" label="Close photo" color={Night.white} back="rgba(0,0,0,0.5)" onPress={() => setPhoto(null)} /></View>
         </View>
       </Modal>
     </KeyboardAvoidingView>
@@ -419,7 +419,7 @@ const s = StyleSheet.create({
   bubble: { maxWidth: '100%', borderRadius: 20, paddingHorizontal: 15, paddingVertical: 9 },
   quote: { borderLeftWidth: 3, paddingLeft: 9, marginBottom: 7, marginTop: 2 },
   reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 2 },
-  reaction: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: 8, borderRadius: 14, backgroundColor: 'rgba(29,27,33,0.85)', borderWidth: 1, borderColor: Ink.glassEdge },
+  reaction: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: 8, borderRadius: 14, backgroundColor: Ink.chip, borderWidth: 1, borderColor: Ink.glassEdge },
   quick: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, paddingBottom: 8 },
   quickOne: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   moment: { flexDirection: 'row', alignItems: 'center', gap: 13, borderRadius: 26, padding: 13, marginTop: 16, marginHorizontal: 6 },

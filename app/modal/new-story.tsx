@@ -5,14 +5,14 @@ import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import EditButton from '../../components/EditButton';
 import CirclePicks, { startPicks } from '../../components/CirclePicks';
-import { Button, IconButton, Sheet, T } from '../../components/ui';
-import { Font, glowOf, Ink } from '../../constants/theme';
+import { Button, IconButton, Sheet, T, night } from '../../components/ui';
+import { Font, glowOf, Night as Ink } from '../../constants/theme';
 import { addStory, uploadMedia } from '../../data/api';
 import { editPhoto } from '../../lib/photoEditor';
 import { useCircles } from '../../hooks/useCircles';
 import { useToast } from '../../providers/ToastProvider';
 
-export default function NewStory() {
+function NewStory() {
   const { circle } = useLocalSearchParams<{ circle?: string }>();
   const { circles } = useCircles();
   const toast = useToast();
@@ -76,3 +76,5 @@ const s = StyleSheet.create({
   tools: { zIndex: 2, position: 'absolute', top: 12, right: 12 },
   swatch: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden', borderWidth: 2, borderColor: Ink.text },
 });
+
+export default night(NewStory);

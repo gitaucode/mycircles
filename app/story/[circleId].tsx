@@ -4,8 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MeToo } from '../../components/FreeCard';
-import { Action, ActionMenu, Button, Cover, Face, glass, goBack, IconButton, T } from '../../components/ui';
-import { Font, glowOf, Ink } from '../../constants/theme';
+import { Action, ActionMenu, Button, Cover, Face, nightGlass as glass, goBack, IconButton, T, night } from '../../components/ui';
+import { Font, glowOf, Night as Ink } from '../../constants/theme';
 import { deleteStory, getStories, postMessage, seeStory, StoryItem } from '../../data/api';
 import { useCircles } from '../../hooks/useCircles';
 import { useSafety } from '../../hooks/useSafety';
@@ -15,7 +15,7 @@ import { useToast } from '../../providers/ToastProvider';
 const STAY_MS = 6000;
 
 // Everyone's day, one after another. One circle, one story.
-export default function CircleStory() {
+function CircleStory() {
   const { circleId } = useLocalSearchParams<{ circleId: string }>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -161,3 +161,5 @@ const s = StyleSheet.create({
   big: { fontSize: 36, lineHeight: 41, letterSpacing: -1.3, textAlign: 'center' },
   input: { flex: 1, height: 48, borderRadius: 24, paddingHorizontal: 18, fontFamily: Font.regular, fontSize: 16, color: Ink.text, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } as any : null) },
 });
+
+export default night(CircleStory);

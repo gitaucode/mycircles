@@ -29,7 +29,7 @@ function Stories({ rings }: { rings: Ring[] }) {
         if (!circle) return null;
         return (
           <Pressable key={ring.circleId} accessibilityRole="button" accessibilityLabel={`${circle.name} story${ring.unseen ? `, ${ring.unseen} new` : ''}, last from ${ring.last.name}`} onPress={() => router.push(`/story/${ring.circleId}`)} style={s.story}>
-            <View style={[s.ring, { borderColor: ring.unseen ? Ink.accent : '#3A3742' }]}><View style={s.disc}><Cover circle={circle} /></View>
+            <View style={[s.ring, { borderColor: ring.unseen ? Ink.accent : Ink.chosen }]}><View style={s.disc}><Cover circle={circle} /></View>
               <View style={s.who}><Face face={ring.last.face} size={30} edge={Ink.white} /></View>
             </View>
             <T as="small" color={ring.unseen ? Ink.text : Ink.muted} numberOfLines={1} style={{ textAlign: 'center', fontSize: 13 }}>{circle.name}</T>
@@ -45,7 +45,7 @@ function Bell({ count }: { count: number }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `Invites, ${count} waiting for you` : 'Invites'} onPress={() => router.push('/happening')} style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>
       <Ionicons name="notifications-outline" size={23} color={Ink.text} />
-      {count > 0 && <View style={s.count}><T style={{ fontSize: 11, lineHeight: 14, fontFamily: Font.strong }}>{count > 9 ? '9+' : count}</T></View>}
+      {count > 0 && <View style={s.count}><T color={Ink.on} style={{ fontSize: 11, lineHeight: 14, fontFamily: Font.strong }}>{count > 9 ? '9+' : count}</T></View>}
     </Pressable>
   );
 }
@@ -134,7 +134,7 @@ export default function FeedScreen() {
                 <View style={s.sides} accessibilityRole="tablist">
                   {SIDES.map(({ id, label }) => (
                     <Pressable key={id} accessibilityRole="tab" accessibilityLabel={label} aria-selected={side === id} onPress={() => { setFailed(false); setPicked(id); }} style={s.side}>
-                      <T as="heading" color={side === id ? Ink.text : '#8D8A95'} style={{ fontSize: 20, lineHeight: 25 }}>{label}</T>
+                      <T as="heading" color={side === id ? Ink.text : Ink.dim} style={{ fontSize: 20, lineHeight: 25 }}>{label}</T>
                       <View style={[s.under, side === id && { backgroundColor: Ink.accent }]} />
                     </Pressable>
                   ))}
@@ -173,7 +173,7 @@ export default function FeedScreen() {
   );
 }
 
-const SOLID = '#211F27';
+const SOLID = Ink.field;
 const s = StyleSheet.create({
   page: { paddingBottom: 110, width: '100%', maxWidth: 560, alignSelf: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', minHeight: 58, paddingLeft: 16, paddingRight: 8 },

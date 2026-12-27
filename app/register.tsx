@@ -130,7 +130,7 @@ export default function RegisterScreen() {
           <T as="title" style={s.title}>What’s your email?</T>
           <Field {...box} label="Email" value={email} onChangeText={(t) => { setEmail(t); setError(''); setHaveAccount(false); }} placeholder="you@example.com" autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" maxLength={254}
             error={error || undefined} hint="It keeps your account yours. Nobody else sees it." />
-          {fixed && <Pressable accessibilityRole="button" onPress={() => setEmail(fixed)} style={s.link}><T>Did you mean <T as="label" color={Ink.accent}>{fixed}</T>?</T></Pressable>}
+          {fixed && <Pressable accessibilityRole="button" onPress={() => setEmail(fixed)} style={s.link}><T>Did you mean <T as="label" color={Ink.hot}>{fixed}</T>?</T></Pressable>}
           {haveAccount && <Button label="Log in instead" kind="quiet" onPress={() => router.replace({ pathname: '/login', params: { email: mail, ...(redirectTo ? { redirectTo } : {}) } })} />}
         </View>
       )}

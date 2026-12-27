@@ -45,5 +45,5 @@ export default function SignModal() {
 
 const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  one: { flexGrow: 1, flexBasis: '45%', alignItems: 'center', gap: 10, paddingVertical: 16, borderRadius: 26, borderWidth: 2.5, borderColor: 'transparent', backgroundColor: '#1D1B21' },
+  one: { flexGrow: 1, flexBasis: '45%', alignItems: 'center', gap: 10, paddingVertical: 16, borderRadius: 26, borderWidth: 2.5, borderColor: 'transparent', backgroundColor: Ink.raised },
 });

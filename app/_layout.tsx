@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+import * as SystemUI from 'expo-system-ui';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -11,7 +13,13 @@ import UpdateBar from '../components/UpdateBar';
 import NotificationTaps from '../components/NotificationTaps';
 import { AuthProvider } from '../contexts/AuthContext';
 import { ToastProvider } from '../providers/ToastProvider';
+import { isLight } from '../lib/look';
 import { Ink } from '../constants/theme';
+
+// The window behind the app, so nothing flashes the other colour.
+if (Platform.OS === 'web') {
+  if (typeof document !== 'undefined') { document.documentElement.style.colorScheme = isLight ? 'light' : 'dark'; document.body.style.backgroundColor = Ink.white; }
+} else SystemUI.setBackgroundColorAsync(Ink.white).catch(() => {});
 
 export default function RootLayout() {
   const [loaded, failed] = useFonts({ Geist_400Regular, Geist_500Medium, Geist_600SemiBold });
@@ -23,7 +31,7 @@ export default function RootLayout() {
       <AuthProvider>
         <ToastProvider>
           <GestureHandlerRootView style={{ flex: 1 }}>
-            <StatusBar style="light" />
+            <StatusBar style={isLight ? 'dark' : 'light'} />
             <NotificationTaps />
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Ink.white } }}>
               <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />

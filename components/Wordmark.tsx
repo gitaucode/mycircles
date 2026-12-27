@@ -1,9 +1,9 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
-import { Font, Ink } from '../constants/theme';
+import { Font, Night as Ink } from '../constants/theme';
 
-// The name, with its two o's as friends sharing a smile.
+// Only ever on the dark welcome screen. The name, with its two o's as friends sharing a smile.
 export default function Wordmark({ size = 34 }: { size?: number }) {
   const letters = { fontFamily: Font.strong, fontSize: size, lineHeight: size * 1.2, letterSpacing: -size * 0.05, color: Ink.text, includeFontPadding: false } as const;
   const high = size * 0.74;

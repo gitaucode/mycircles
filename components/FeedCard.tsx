@@ -53,7 +53,7 @@ function Actions({ item, me, onComment, onWatch, onShare }: { item: PostItem; me
         <Pressable accessibilityLabel="Close reactions" style={StyleSheet.absoluteFill} onPress={() => setAt(null)} onTouchMove={() => setAt(null)} />
         <View style={[s.picker, at]}>
           {QUICK.map((emoji) => (
-            <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={`React ${emoji}`} onPress={() => react(emoji)} style={[s.emoji, mine === emoji && { backgroundColor: '#3A3742' }]}>
+            <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={`React ${emoji}`} onPress={() => react(emoji)} style={[s.emoji, mine === emoji && { backgroundColor: Ink.chosen }]}>
               <T style={{ fontSize: 25, lineHeight: 32 }}>{emoji}</T>
             </Pressable>
           ))}
@@ -61,12 +61,12 @@ function Actions({ item, me, onComment, onWatch, onShare }: { item: PostItem; me
       </Modal>
       <View ref={row} collapsable={false} style={s.actions}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${mine ? 'Unlike' : 'Like'}${total ? `, ${total}` : ''}`} accessibilityHint="Hold for more reactions" onPress={() => react(mine ?? HEART)} onLongPress={show} style={s.action}>
-          {mine && mine !== HEART ? <T style={{ fontSize: 22, lineHeight: 28 }}>{mine}</T> : <Ionicons name={mine ? 'heart' : 'heart-outline'} size={26} color={mine ? Ink.accent : Ink.text} />}
+          {mine && mine !== HEART ? <T style={{ fontSize: 22, lineHeight: 28 }}>{mine}</T> : <Ionicons name={mine ? 'heart' : 'heart-outline'} size={26} color={mine ? Ink.hot : Ink.text} />}
           {rest.length > 0 && <T style={{ fontSize: 15, lineHeight: 21, letterSpacing: -2 }}>{rest.join('')} </T>}
           {total > 0 && <T as="label" color={Ink.muted} style={{ fontSize: 14 }}>{total}</T>}
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Choose a reaction" onPress={show} style={s.action}>
-          <Ionicons name={at ? 'happy' : 'happy-outline'} size={25} color={at ? Ink.accent : Ink.text} />
+          <Ionicons name={at ? 'happy' : 'happy-outline'} size={25} color={at ? Ink.hot : Ink.text} />
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`Comment${replies ? `, ${replies}` : ''}`} onPress={onComment} style={s.action}>
           <Ionicons name="chatbubble-outline" size={23} color={Ink.text} />
@@ -161,7 +161,7 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
         {item.public && item.until ? <GhostMark until={item.until} /> : null}
         <IconButton icon="ellipsis-vertical" label={`More about ${own ? 'your' : `${first}'s`} post`} size={19} color={Ink.muted} onPress={() => setMenu(true)} />
       </View>
-      {item.public && item.hidden ? <T as="small" color={Ink.accent} style={{ paddingHorizontal: 16 }}>{item.held ? 'Only you can see this for now. We are checking the photo.' : 'Only you can see this. People reported it, and we are checking.'}</T> : null}
+      {item.public && item.hidden ? <T as="small" color={Ink.hot} style={{ paddingHorizontal: 16 }}>{item.held ? 'Only you can see this for now. We are checking the photo.' : 'Only you can see this. People reported it, and we are checking.'}</T> : null}
       {words && !whole ? <Pressable accessibilityRole="button" accessibilityLabel={`${item.text}. Open post`} onPress={() => openPost(item.id)}>{words}</Pressable> : words}
       {item.photoUri ? <Photo uri={item.photoUri} label={`Photo from ${item.from.name}`} veil={item.public && item.sensitive && !own ? item.id : undefined} /> : null}
       {shared ? <SharedPost id={shared} wide /> : null}
@@ -175,13 +175,13 @@ function Post({ item, me, onGone, whole, onComment }: { item: PostItem; me?: str
 }
 
 const s = StyleSheet.create({
-  post: { borderTopWidth: 1, borderTopColor: '#25232B', paddingTop: 13, paddingBottom: 7, gap: 11 },
+  post: { borderTopWidth: 1, borderTopColor: Ink.line, paddingTop: 13, paddingBottom: 7, gap: 11 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingLeft: 16, paddingRight: 6 },
   circle: { width: 42, height: 42, borderRadius: 21, overflow: 'hidden' },
   words: { fontSize: 17, lineHeight: 24, paddingHorizontal: 16 },
   actions: { flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 6 },
   action: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 48, paddingHorizontal: 8 },
-  picker: { position: 'absolute', flexDirection: 'row', padding: 4, borderRadius: 28, backgroundColor: '#2C2A33' },
+  picker: { position: 'absolute', flexDirection: 'row', padding: 4, borderRadius: 28, boxShadow: '0 6px 24px rgba(0,0,0,0.22)', backgroundColor: Ink.pop },
   emoji: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   play: { position: 'absolute', right: 16, bottom: 16, width: 56, height: 56, borderRadius: 28, backgroundColor: Ink.text, alignItems: 'center', justifyContent: 'center' },
 });

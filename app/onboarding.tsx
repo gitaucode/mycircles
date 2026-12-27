@@ -74,7 +74,7 @@ export default function OnboardingScreen() {
         <View style={s.list}>
           {ALERTS.map(({ icon, text }) => (
             <View key={text} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              <Ionicons name={icon} size={22} color={Ink.accent} />
+              <Ionicons name={icon} size={22} color={Ink.hot} />
               <T style={{ flex: 1 }}>{text}</T>
             </View>
           ))}

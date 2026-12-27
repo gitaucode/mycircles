@@ -3,8 +3,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Button, Cluster, Cover, Face, T } from './ui';
-import { Font, Ink } from '../constants/theme';
+import { Button, Cluster, Cover, Face, T, OnPhoto } from './ui';
+import { Font, Night as Ink } from '../constants/theme';
 import { ActiveMoment, Home, joinFree, rsvpPlan, Upcoming } from '../data/api';
 import { Circle } from '../data/mockData';
 import { plainLinks, soon } from '../lib/ago';
@@ -46,7 +46,7 @@ export default function CircleCard({ circle, news, width, height, onChange }: { 
     try { await work(); await onChange(); } catch (e: any) { toast.show(e?.message ?? 'That did not work. Try again.', 'error'); } finally { setBusy(false); }
   }
   return (
-    <View style={[s.card, { width, height }]}>
+    <OnPhoto><View style={[s.card, { width, height }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${circle.name}, ${circle.memberCount} ${alone ? 'person' : 'people'}`} onPress={() => router.push(`/circle/${circle.id}/detail`)} style={({ pressed }) => [StyleSheet.absoluteFill, pressed && { opacity: 0.9 }]}>
         <Cover circle={circle.coverUri ? circle : { gradientIndex: circle.gradientIndex }} />
         {!circle.coverUri && <View pointerEvents="none" style={s.crowd}><Cluster faces={circle.faces} size={Math.min(190, height * 0.32)} edge="rgba(255,255,255,0.9)" /></View>}
@@ -93,12 +93,12 @@ export default function CircleCard({ circle, news, width, height, onChange }: { 
           {unread > 0 && <View style={s.count}><T style={{ fontSize: 14, lineHeight: 18, fontFamily: Font.strong }}>{unread > 99 ? '99+' : unread}</T></View>}
         </Pressable>
       </View>
-    </View>
+    </View></OnPhoto>
   );
 }
 
 const s = StyleSheet.create({
-  card: { borderRadius: 36, overflow: 'hidden', backgroundColor: '#1D1B21' },
+  card: { borderRadius: 36, overflow: 'hidden', backgroundColor: Ink.raised },
   crowd: { position: 'absolute', top: '20%', left: 0, right: 0, alignItems: 'center' },
   top: { position: 'absolute', top: 14, left: 14, right: 14, gap: 8 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minHeight: 40, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 5, backgroundColor: 'rgba(20,18,25,0.8)' },

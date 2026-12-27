@@ -28,5 +28,5 @@ export default function Composer({ side }: { side: Side }) {
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 8, paddingVertical: 12 },
-  box: { flex: 1, minHeight: 46, borderRadius: 23, justifyContent: 'center', paddingHorizontal: 18, backgroundColor: '#211F27' },
+  box: { flex: 1, minHeight: 46, borderRadius: 23, justifyContent: 'center', paddingHorizontal: 18, backgroundColor: Ink.field },
 });

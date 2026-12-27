@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Button, Confirm, Cover, Face, Field, glass, IconButton, T } from './ui';
+import { Button, Confirm, Cover, Face, Field, glass, IconButton, T, OnPhoto } from './ui';
 import Soundtrack from './Soundtrack';
 import WhenPicker, { momentTimes } from './WhenPicker';
 import { Ink } from '../constants/theme';
@@ -90,8 +90,8 @@ export default function Plans({ id, view, isOwner, reload = 0, askSong = '', sta
             style={[s.tile, (i === 0 || done.length === 1) && { width: '100%', aspectRatio: 1.15 }]}>
             <Cover circle={{ coverUri: p.coverUri }} />
             <LinearGradient colors={['rgba(10,8,14,0)', 'rgba(10,8,14,0.88)']} locations={[0.4, 1]} style={StyleSheet.absoluteFill} />
-            <T as="heading" numberOfLines={2}>{p.title}</T>
-            <T as="small" color={Ink.soft}>{p.date}, {p.photoCount} {p.photoCount === 1 ? 'photo' : 'photos'}</T>
+            <OnPhoto><T as="heading" numberOfLines={2}>{p.title}</T>
+            <T as="small" color={Ink.soft}>{p.date}, {p.photoCount} {p.photoCount === 1 ? 'photo' : 'photos'}</T></OnPhoto>
           </Pressable>
         ))}
       </View>
@@ -150,7 +150,7 @@ export default function Plans({ id, view, isOwner, reload = 0, askSong = '', sta
                 <Ionicons name="camera" size={26} color={Ink.white} />
                 <View style={{ flex: 1 }}>
                   <T as="label" color={Ink.white}>The camera is open</T>
-                  <T as="small" color="#4A4653">{plan.photoCount ? `${plan.photoCount} ${plan.photoCount === 1 ? 'photo' : 'photos'} sealed inside` : 'Take the first photo'}</T>
+                  <T as="small" color={Ink.quote}>{plan.photoCount ? `${plan.photoCount} ${plan.photoCount === 1 ? 'photo' : 'photos'} sealed inside` : 'Take the first photo'}</T>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={Ink.white} />
               </Pressable>

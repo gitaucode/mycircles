@@ -68,7 +68,7 @@ export default function DiscoverScreen() {
 
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 64, paddingLeft: 6, paddingRight: 16, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  box: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9, height: 48, borderRadius: 24, paddingLeft: 16, paddingRight: 4, backgroundColor: '#211F27' },
+  box: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9, height: 48, borderRadius: 24, paddingLeft: 16, paddingRight: 4, backgroundColor: Ink.field },
   input: { flex: 1, height: 48, fontFamily: Font.regular, fontSize: 16, color: Ink.text, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } as any : null) },
   page: { gap: 34, padding: 16, paddingBottom: 60, width: '100%', maxWidth: 560, alignSelf: 'center' },
   person: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 62 },

@@ -33,6 +33,6 @@ export default function WhosFree({ free, onChange }: { free: StoryItem[]; onChan
   );
 }
 const s = StyleSheet.create({
-  card: { paddingVertical: 8, borderRadius: 28, backgroundColor: '#1D1B21' },
+  card: { paddingVertical: 8, borderRadius: 28, backgroundColor: Ink.raised },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 62, paddingHorizontal: 14 },
 });

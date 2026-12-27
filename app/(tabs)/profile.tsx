@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Button, Cover, Face, IconButton, T } from '../../components/ui';
+import { Button, Cover, Face, IconButton, T, OnPhoto } from '../../components/ui';
 import FeedCard from '../../components/FeedCard';
 import Stars, { StarCard } from '../../components/Stars';
 import { SongRow } from '../../components/LinkCard';
@@ -71,8 +71,8 @@ export default function YouScreen() {
                     <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={`Watch ${m.title}`} onPress={() => router.push(`/moment/${m.id}`)} style={({ pressed }) => [s.moment, pressed && { opacity: 0.85 }]}>
                       <Cover circle={{ coverUri: m.coverUri }} />
                       <LinearGradient pointerEvents="none" colors={['rgba(10,8,14,0)', 'rgba(10,8,14,0.88)']} locations={[0.4, 1]} style={StyleSheet.absoluteFill} />
-                      <T as="label" numberOfLines={2} style={{ fontFamily: Font.strong }}>{m.title}</T>
-                      <T as="small" color={Ink.soft} numberOfLines={1}>{m.circleName}</T>
+                      <OnPhoto><T as="label" numberOfLines={2} style={{ fontFamily: Font.strong }}>{m.title}</T>
+                      <T as="small" color={Ink.soft} numberOfLines={1}>{m.circleName}</T></OnPhoto>
                     </Pressable>
                   ))}
                   {item.moments!.length === 1 && <View style={{ flex: 1 }} />}
@@ -89,7 +89,7 @@ export default function YouScreen() {
                 <View style={s.top}>
                   <Pressable accessibilityRole="button" accessibilityLabel="Change your photo" onPress={() => router.push('/modal/edit-avatar')}>
                     <Face face={user} size={92} />
-                    <View style={s.pencil}><Ionicons name="camera" size={14} color={Ink.text} /></View>
+                    <View style={s.pencil}><Ionicons name="camera" size={14} color={Ink.on} /></View>
                   </Pressable>
                   <View style={{ flex: 1, gap: 3 }}>
                     <T as="title" numberOfLines={2} style={{ fontSize: 26, lineHeight: 30 }}>{user?.name}</T>
@@ -157,11 +157,11 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingLeft: 18, paddingRight: 8 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16 },
   pencil: { position: 'absolute', right: -2, bottom: -2, width: 30, height: 30, borderRadius: 15, backgroundColor: Ink.accent, borderWidth: 3, borderColor: Ink.white, alignItems: 'center', justifyContent: 'center' },
-  sign: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, marginHorizontal: 16, paddingHorizontal: 16, borderRadius: 24, backgroundColor: '#1D1B21' },
+  sign: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, marginHorizontal: 16, paddingHorizontal: 16, borderRadius: 24, backgroundColor: Ink.raised },
   counts: { flexDirection: 'row', gap: 10, paddingHorizontal: 18 },
   circle: { width: 66, height: 66, borderRadius: 33, overflow: 'hidden' },
   tabs: { flexDirection: 'row', paddingHorizontal: 8 },
-  tab: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: '#25232B' },
+  tab: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: Ink.line },
   song: { paddingHorizontal: 16, paddingBottom: 14 },
   moment: { flex: 1, aspectRatio: 0.82, borderRadius: 24, overflow: 'hidden', justifyContent: 'flex-end', padding: 14, backgroundColor: Ink.wash },
   empty: { alignItems: 'center', gap: 14, paddingHorizontal: 40, paddingTop: 26 },

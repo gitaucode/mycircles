@@ -58,7 +58,7 @@ function TabBar({ state, navigation }: any) {
       <View style={s.bar} accessibilityRole="tablist">
         {TABS.slice(0, 2).map(tab)}
         <Pressable accessibilityRole="button" accessibilityLabel="Add something" onPress={add} style={({ pressed }) => [s.add, pressed && { opacity: 0.8 }]}>
-          <Ionicons name="add" size={30} color={Ink.text} />
+          <Ionicons name="add" size={30} color={Ink.on} />
         </Pressable>
         {TABS.slice(2).map(tab)}
       </View>
@@ -81,7 +81,7 @@ export default function TabsLayout() {
 }
 
 const s = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingTop: 7, backgroundColor: '#141318', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2C2A33' },
+  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingTop: 7, backgroundColor: Ink.bar, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Ink.pressed },
   bar: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 480, height: 56, paddingHorizontal: 8 },
   tab: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center', gap: 3 },
   add: { width: 50, height: 50, borderRadius: 25, backgroundColor: Ink.accent, alignItems: 'center', justifyContent: 'center', marginHorizontal: 4 },

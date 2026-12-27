@@ -31,14 +31,14 @@ export default function ReportsScreen() {
         {!reports && (failed ? <Button label="Could not load. Try again" kind="quiet" onPress={load} /> : <ActivityIndicator color={Ink.text} />)}
         {reports?.length === 0 && <T color={Ink.soft} style={{ textAlign: 'center', padding: 30 }}>Nothing to look at. Reports from anyone show up here.</T>}
         {reports?.map((r) => (
-          <View key={r.id} style={{ gap: 10, padding: 16, borderRadius: 24, backgroundColor: '#1B1920' }}>
+          <View key={r.id} style={{ gap: 10, padding: 16, borderRadius: 24, backgroundColor: Ink.raised }}>
             <View>
               <T as="heading">{r.reason}</T>
               <T as="small" color={Ink.muted}>{WHAT[r.kind]} from {r.name}, {ago(r.at)}</T>
             </View>
             {r.text ? <T>{r.text}</T> : null}
             {r.photoUri ? <Image source={{ uri: r.photoUri }} accessibilityLabel="The reported photo" resizeMode="cover" style={{ width: '100%', aspectRatio: 1.2, borderRadius: 16 }} /> : null}
-            {r.against > 1 || r.hidden ? <T as="small" color={Ink.accent}>{r.against > 1 ? `${r.against} open reports about this person. ` : ''}{r.hidden ? 'Hidden until you decide.' : ''}</T> : null}
+            {r.against > 1 || r.hidden ? <T as="small" color={Ink.hot}>{r.against > 1 ? `${r.against} open reports about this person. ` : ''}{r.hidden ? 'Hidden until you decide.' : ''}</T> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {r.canRemove && <Button label="Remove it" kind="danger" onPress={() => setRemoving(r)} style={{ flex: 1, minHeight: 46 }} />}
               <Button label={r.canRemove ? (r.hidden ? 'Let it up' : 'Leave it up') : 'Close report'} kind="quiet" onPress={() => close(r, false)} style={{ flex: 1, minHeight: 46 }} />

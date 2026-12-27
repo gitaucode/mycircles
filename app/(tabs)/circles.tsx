@@ -110,7 +110,7 @@ export default function CirclesScreen() {
           {query !== null ? (
             <View style={{ paddingHorizontal: 12, paddingBottom: 100 }}>
               {found.map((c) => (
-                <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.name} onPress={() => { looking.current = c.id; setQuery(null); }} style={({ pressed }) => [s.row, pressed && { backgroundColor: '#1D1B21' }]}>
+                <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.name} onPress={() => { looking.current = c.id; setQuery(null); }} style={({ pressed }) => [s.row, pressed && { backgroundColor: Ink.raised }]}>
                   <View style={s.small}><Cover circle={c} /></View>
                   <T as="label" numberOfLines={1} style={{ flex: 1, fontSize: 17 }}>{c.name}</T>
                   {c.unreadCount ? <View style={[s.dot, { position: 'relative', top: 0, right: 0 }]} /> : null}
@@ -156,13 +156,13 @@ const SWIPE = web ? { scrollSnapType: 'x mandatory', scrollPaddingLeft: SIDE } a
 const SNAP = web ? { scrollSnapAlign: 'start' } as any : null;
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 62, paddingLeft: 18, paddingRight: 14, width: '100%', maxWidth: 600, alignSelf: 'center' },
-  search: { flex: 1, height: 46, borderRadius: 23, paddingHorizontal: 18, backgroundColor: '#211F27', fontFamily: Font.regular, fontSize: 16, color: Ink.text, ...(web ? { outlineStyle: 'none' } as any : null) },
+  search: { flex: 1, height: 46, borderRadius: 23, paddingHorizontal: 18, backgroundColor: Ink.field, fontFamily: Font.regular, fontSize: 16, color: Ink.text, ...(web ? { outlineStyle: 'none' } as any : null) },
   page: { paddingBottom: 14, width: '100%', maxWidth: 600, alignSelf: 'center' },
   rail: { gap: 13, paddingHorizontal: SIDE + 3, paddingTop: 8, paddingBottom: 20 },
-  small: { width: SMALL, height: SMALL, borderRadius: 21, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#25232B' },
+  small: { width: SMALL, height: SMALL, borderRadius: 21, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: Ink.wash },
   ring: { position: 'absolute', top: -5, left: -5, right: -5, bottom: -5, borderRadius: 26, borderWidth: 2.5, borderColor: Ink.text },
   dot: { position: 'absolute', top: -3, right: -3, width: 15, height: 15, borderRadius: 8, borderWidth: 3, borderColor: Ink.white, backgroundColor: Ink.accent },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 74, paddingHorizontal: 8, borderRadius: 22 },
-  end: { borderRadius: 36, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 28, backgroundColor: '#1D1B21' },
+  end: { borderRadius: 36, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 28, backgroundColor: Ink.raised },
   empty: { alignItems: 'center', gap: 10, paddingHorizontal: 32, paddingTop: 60, paddingBottom: 20 },
 });

@@ -3,10 +3,10 @@ import { AccessibilityInfo, Animated, Image, Platform, Pressable, StyleSheet, us
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Button, T } from '../components/ui';
+import { Button, T, night } from '../components/ui';
 import Wordmark from '../components/Wordmark';
 import { resetRing } from '../components/Ring';
-import { Ink } from '../constants/theme';
+import { Night as Ink } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 
 const PAGES = [
@@ -15,7 +15,7 @@ const PAGES = [
   { photo: require('../assets/welcome/camera.jpg'), title: 'One camera\nfor all of you', text: 'Everyone’s photos stay sealed until nine the next morning. Then they open together.' },
 ];
 
-export default function WelcomeScreen() {
+function WelcomeScreen() {
   const { isAuthenticated, isLoading } = useAuth();
   const window = useWindowDimensions();
   const width = Math.min(window.width, 560);
@@ -104,3 +104,5 @@ const s = StyleSheet.create({
   dotBox: { width: 26, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 7, height: 7, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.4)' },
 });
+
+export default night(WelcomeScreen);

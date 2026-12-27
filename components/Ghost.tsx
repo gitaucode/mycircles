@@ -18,8 +18,8 @@ export default function Ghost({ size = 24, color = Ink.text, filled, eyes = Ink.
 export function GhostMark({ until }: { until: string }) {
   const words = left(until);
   return (
-    <View accessible accessibilityLabel={`Ghost post, ${words}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingLeft: 8, paddingRight: 11, borderRadius: 15, backgroundColor: '#25232B' }}>
-      <Ghost size={18} filled eyes="#25232B" /><T as="small" style={{ fontSize: 13, lineHeight: 17, fontFamily: Font.medium }}>{words}</T>
+    <View accessible accessibilityLabel={`Ghost post, ${words}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingLeft: 8, paddingRight: 11, borderRadius: 15, backgroundColor: Ink.wash }}>
+      <Ghost size={18} filled eyes={Ink.wash} /><T as="small" style={{ fontSize: 13, lineHeight: 17, fontFamily: Font.medium }}>{words}</T>
     </View>
   );
 }

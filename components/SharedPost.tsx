@@ -46,7 +46,7 @@ export default function SharedPost({ id, wide, onHold }: { id: string; wide?: bo
 }
 
 const s = StyleSheet.create({
-  card: { borderRadius: 22, overflow: 'hidden', backgroundColor: '#1D1B21', borderWidth: 1, borderColor: '#34313B' },
+  card: { borderRadius: 22, overflow: 'hidden', backgroundColor: Ink.raised, borderWidth: 1, borderColor: Ink.line },
   wide: { marginHorizontal: 16 },
   chat: { width: 248 },
   gone: { padding: 14 },

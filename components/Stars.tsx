@@ -5,7 +5,7 @@ import { T } from './ui';
 import { Font, Ink } from '../constants/theme';
 import { Sign, signName, SKY } from '../constants/sky';
 
-export const GOLD = '#FFC24B';
+export const GOLD = Ink.gold;
 
 // A sign as its own stars: little circles, joined up.
 export default function Stars({ sign, width = 96, color = GOLD }: { sign: Sign; width?: number; color?: string }) {
@@ -40,6 +40,6 @@ export function StarCard({ sign, title, note, line, children, style }: { sign: S
 }
 
 const s = StyleSheet.create({
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, borderRadius: 16, paddingLeft: 9, paddingRight: 13, backgroundColor: '#2A2417' },
-  card: { borderRadius: 28, padding: 20, gap: 12, backgroundColor: '#1D1B21' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, borderRadius: 16, paddingLeft: 9, paddingRight: 13, backgroundColor: Ink.goldBack },
+  card: { borderRadius: 28, padding: 20, gap: 12, backgroundColor: Ink.raised },
 });

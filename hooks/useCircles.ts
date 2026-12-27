@@ -1,3 +1,4 @@
+import { ahead } from '../components/Pic';
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { getCircles } from '../data/api';
@@ -23,6 +24,7 @@ export function useCircles() {
     try {
       const data = await getCircles();
       publish(data);
+      setTimeout(() => ahead(data.map((c) => c.coverUri)), 1500);
       setError(null);
       return true;
     } catch (err) {

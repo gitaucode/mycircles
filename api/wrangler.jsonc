@@ -33,7 +33,9 @@
         "run_worker_first": ["/api/*"]
       },
       "d1_databases": [{ "binding": "DB", "database_name": "my-circles-test", "database_id": "32163ac0-7ebd-4e34-8e90-df6936a636a0" }],
-      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "my-circles-test-media" }],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "my-circles-test-photos" }],
+      // The database and the photos are in western Europe, so the server runs beside them instead of crossing an ocean for each.
+      "placement": { "region": "aws:eu-central-1" },
       // Looks at public photos before strangers can see them. Without these, every public photo waits for a person.
       "ai": { "binding": "AI" },
       "images": { "binding": "IMAGES" },

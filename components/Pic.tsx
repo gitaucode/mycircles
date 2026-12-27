@@ -4,6 +4,18 @@ import { Image, ImageProps } from 'react-native';
 // Our own photos come in two smaller sizes: s for faces and thumbnails, m for everything else. Files on the phone and other sites' pictures are left alone.
 export const sized = (uri: string, size: 's' | 'm') => (/\/media\/[^/?]+\?exp=/.test(uri) ? `${uri}&size=${size}` : uri);
 
+// Fetches photos you are about to see, one after another so they never hold up the ones on screen.
+const fetched = new Set<string>();
+let queue = Promise.resolve();
+export function ahead(uris: (string | null | undefined)[], size: 's' | 'm' = 'm') {
+  for (const uri of uris) {
+    const from = uri && sized(uri, size);
+    if (!from || from === uri || fetched.has(from)) continue;
+    fetched.add(from);
+    queue = queue.then(() => Image.prefetch(from)).then(() => {}, () => { fetched.delete(from); });
+  }
+}
+
 const WAITS = [800, 2500, 6000];
 
 // A picture that tries again when it fails, so one bad moment on the network does not leave a hole.

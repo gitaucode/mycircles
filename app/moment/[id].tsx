@@ -1,4 +1,4 @@
-import Pic, { sized } from '../../components/Pic';
+import Pic, { ahead, sized } from '../../components/Pic';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, Image, Platform, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -164,7 +164,7 @@ function Story({ moment, reload }: { moment: Moment; reload: () => void }) {
     return () => run.stop();
   }, [at, paused, ended, progress]);
   // Have the next picture ready before its turn.
-  useEffect(() => { const next = photos[at + 1]; if (next) Image.prefetch(sized(next.url, 'm')).catch(() => {}); }, [at, photos]);
+  useEffect(() => { ahead(photos.slice(at + 1, at + 4).map((p) => p.url)); }, [at, photos]);
 
   async function like(photo: MomentPhoto) {
     const liked = !photo.liked;

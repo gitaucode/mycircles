@@ -1,4 +1,4 @@
-import Pic, { sized } from '../../components/Pic';
+import Pic, { ahead, sized } from '../../components/Pic';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -62,7 +62,7 @@ function CircleStory() {
     run.start(({ finished }) => { if (finished) next(); });
     return () => run.stop();
   }, [item?.id, still]);
-  useEffect(() => { const soon = list?.[at + 1]?.photoUri; if (soon) Image.prefetch(sized(soon, 'm')).catch(() => {}); }, [at, list]);
+  useEffect(() => { ahead((list ?? []).slice(at + 1, at + 4).map((x) => x.photoUri)); }, [at, list]);
 
   async function send() {
     const words = text.trim();

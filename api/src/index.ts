@@ -1,6 +1,6 @@
 // ─── Environment ─────────────────────────────────────────────────────────────
 
-import { smaller, SIZES, wipe } from './files';
+import { copy, makeCopies, SIZES, SMALL_TYPE, smaller, wipe } from './files';
 import { clearGhosts, publicRoutes, canShare } from './public';
 import { cardFor, clock, isSign, sharedToday, starRoutes } from './stars';
 import { canEmail, changePassword, forgotPassword, resetPassword } from './password';
@@ -1256,7 +1256,7 @@ function sniff(b: Uint8Array): string | null {
 }
 const UPLOADABLE = /^(image\/(jpeg|jpg|png|webp|gif|heic|heif)|audio\/[\w.+-]+)$/;
 
-async function uploadMedia(request: Request, userId: string, env: Env): Promise<Response> {
+async function uploadMedia(request: Request, userId: string, env: Env, ctx: ExecutionContext): Promise<Response> {
   let contentType = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
   const circleId    = request.headers.get('X-Circle-Id');
   if (circleId && !await isCircleMember(circleId, userId, env)) return unauthorized();
@@ -1278,31 +1278,40 @@ async function uploadMedia(request: Request, userId: string, env: Env): Promise<
     `INSERT INTO media (id, owner_user_id, circle_id, r2_key, content_type, size_bytes) VALUES (?, ?, ?, ?, ?, ?)`
   ).bind(id, userId, circleId, key, contentType, Number(request.headers.get('Content-Length')) || null).run();
 
+  if (contentType.startsWith('image/')) ctx.waitUntil(makeCopies(id, key, env));
   return json({ id, key }, { status: 201 });
 }
 
 async function getMedia(id: string, userId: string | null, url: URL, env: Env): Promise<Response> {
-  const media = await env.DB.prepare('SELECT r2_key, content_type, circle_id, owner_user_id FROM media WHERE id = ?')
-    .bind(id).first<{ r2_key: string; content_type: string; circle_id: string | null; owner_user_id: string }>();
-  if (!media) return notFound();
-
-  const allowed = await mediaLinkIsValid(id, url, env)
-    || (userId !== null && (media.owner_user_id === userId
-      || (media.circle_id !== null && await isCircleMember(media.circle_id, userId, env) && !await isSealed(id, env))));
-  if (!allowed) return notFound();
-
-  const size = url.searchParams.get('size') ?? '';
-  const copy = size in SIZES && media.content_type.startsWith('image/') ? await smaller(id, media.r2_key, size, env) : null;
-  const body = copy ?? (await env.MEDIA.get(media.r2_key))?.body;
-  if (!body) return notFound();
-  return new Response(body, {
+  const send = (body: ReadableStream | ArrayBuffer, type: string) => new Response(body, {
     headers: {
-      'Content-Type': copy ? 'image/jpeg' : media.content_type,
+      'Content-Type': type,
       'Cache-Control': 'private, max-age=86400',
       'X-Content-Type-Options': 'nosniff',
       'Access-Control-Allow-Origin': '*',
     },
   });
+  const signed = await mediaLinkIsValid(id, url, env);
+  const asked = url.searchParams.get('size') ?? '', size = Object.hasOwn(SIZES, asked) ? asked : null;
+  if (signed && size) {
+    const made = await copy(id, size, env);
+    if (made) return send(made.body, SMALL_TYPE);
+  }
+  const media = await env.DB.prepare('SELECT r2_key, content_type, circle_id, owner_user_id FROM media WHERE id = ?')
+    .bind(id).first<{ r2_key: string; content_type: string; circle_id: string | null; owner_user_id: string }>();
+  if (!media) return notFound();
+
+  const allowed = signed
+    || (userId !== null && (media.owner_user_id === userId
+      || (media.circle_id !== null && await isCircleMember(media.circle_id, userId, env) && !await isSealed(id, env))));
+  if (!allowed) return notFound();
+
+  if (size && media.content_type.startsWith('image/')) {
+    const made = await smaller(id, media.r2_key, size, env);
+    if (made) return send(made, SMALL_TYPE);
+  }
+  const file = await env.MEDIA.get(media.r2_key);
+  return file ? send(file.body, media.content_type) : notFound();
 }
 
 // ─── Router ───────────────────────────────────────────────────────────────────
@@ -1474,7 +1483,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     }
 
     // Media
-    if (method === 'POST' && path === '/media')           return await uploadMedia(request, userId, env);
+    if (method === 'POST' && path === '/media')           return await uploadMedia(request, userId, env, ctx);
 
     return notFound();
   } catch (err) {

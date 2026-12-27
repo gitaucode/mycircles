@@ -1,4 +1,4 @@
-"""Draws every size of the Choomi icon: two circles sharing one smile. Run from the project folder: python3 scripts/make-icons.py"""
+"""Draws every size of the Palday icon: two circles sharing one smile. Run from the project folder: python3 scripts/make-icons.py"""
 import io
 import cairosvg
 from PIL import Image, ImageChops

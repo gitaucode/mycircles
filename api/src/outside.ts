@@ -1,4 +1,4 @@
-// The page a shared link opens, for people without Choomi. Only a public post that is up, will stay up, and whose author allows it.
+// The page a shared link opens, for people without Palday. Only a public post that is up, will stay up, and whose author allows it.
 import type { Env } from './index';
 import { linkIn, savedLinks } from './links';
 import { mediaUrl } from './shared';
@@ -21,8 +21,8 @@ p.say{padding:0 16px 15px;font-size:19px;white-space:pre-wrap;overflow-wrap:anyw
 
 function page(title: string, about: string, body: string, status: number, head = ''): Response {
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safe(title)}</title><meta name="robots" content="noindex"><meta name="description" content="${safe(about)}">
-<meta property="og:site_name" content="Choomi"><meta property="og:type" content="article"><meta property="og:title" content="${safe(title)}"><meta property="og:description" content="${safe(about)}">${head}<link rel="icon" href="/favicon.ico"><style>${CSS}</style></head>
-<body><main><header>${MARK}Choomi</header>${body}</main></body></html>`, { status, headers: {
+<meta property="og:site_name" content="Palday"><meta property="og:type" content="article"><meta property="og:title" content="${safe(title)}"><meta property="og:description" content="${safe(about)}">${head}<link rel="icon" href="/favicon.ico"><style>${CSS}</style></head>
+<body><main><header>${MARK}Palday</header>${body}</main></body></html>`, { status, headers: {
     'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer',
     'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   } });
@@ -37,7 +37,7 @@ async function inside(post: Row, origin: string, env: Env): Promise<{ html: stri
   const face = post.photo_id ? `<img class="face" alt="" src="${safe(await sized(post.photo_id, 's'))}">` : `<div class="face">${safe(post.initials)}</div>`;
   return { words: words || link?.title || (post.media_id ? 'A photo' : ''), preview: picture && await sized(post.media_id!, 'o'), html:
     `<div class="who">${face}<div><b>${safe(post.name)}</b><span>${safe(post.username)}, ${new Date(post.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</span></div></div>
-${words ? `<p class="say">${safe(words)}</p>` : ''}${picture ? `<img class="pic" alt="Photo from ${safe(post.name)}" src="${safe(picture)}">` : post.media_id ? '<div class="veil">Sensitive photo. Open Choomi to see it.</div>' : ''}
+${words ? `<p class="say">${safe(words)}</p>` : ''}${picture ? `<img class="pic" alt="Photo from ${safe(post.name)}" src="${safe(picture)}">` : post.media_id ? '<div class="veil">Sensitive photo. Open Palday to see it.</div>' : ''}
 ${raw ? `<a class="link" rel="noopener nofollow" href="${safe(link?.url ?? raw)}">${safe(link ? `${link.title}${link.by ? `, ${link.by}` : ''}` : raw)}</a>` : ''}` };
 }
 
@@ -45,13 +45,13 @@ export async function outsidePage(id: string, origin: string, env: Env): Promise
   let post = /^[\w-]{1,60}$/.test(id) ? await find(id, env) : null;
   if (post?.repost_of && !post.text) post = await find(post.repost_of, env); // a bare repost is just its original
   if (!post) {
-    return page('Choomi', 'Share your life. Keep your people close.', `<div class="end"><h1>This post isn’t here</h1><p class="say2">It was deleted, or it can only be seen inside Choomi.</p></div><a class="go" href="/">Open Choomi</a>`, 404);
+    return page('Palday', 'Share your life. Keep your people close.', `<div class="end"><h1>This post isn’t here</h1><p class="say2">It was deleted, or it can only be seen inside Palday.</p></div><a class="go" href="/">Open Palday</a>`, 404);
   }
   const top = await inside(post, origin, env), quoted = post.repost_of ? await find(post.repost_of, env) : null, low = quoted && await inside(quoted, origin, env);
   const picture = top.preview ?? low?.preview ?? `${origin}/welcome/img/share.jpg`;
   const counts = [post.likes ? many(post.likes, 'reaction') : '', post.comments ? many(post.comments, 'comment') : ''].filter(Boolean).join(', ');
-  return page(`${post.name} on Choomi`, top.words.slice(0, 200) || 'See this post on Choomi',
+  return page(`${post.name} on Palday`, top.words.slice(0, 200) || 'See this post on Palday',
     `<article>${top.html}${post.repost_of ? `<div class="in">${low ? low.html : '<div class="who"><span>This post isn’t here any more</span></div>'}</div>` : ''}${counts ? `<div class="count">${counts}</div>` : ''}</article>
-<a class="go" href="/post/${post.id}">Open in Choomi</a><p class="say2">Choomi is where you share your life and keep your people close.</p>`, 200,
+<a class="go" href="/post/${post.id}">Open in Palday</a><p class="say2">Palday is where you share your life and keep your people close.</p>`, 200,
     `<meta property="og:image" content="${safe(picture)}"><meta name="twitter:card" content="summary_large_image">`);
 }

@@ -70,7 +70,7 @@ export default function PostScreen() {
         <View style={s.bar}><IconButton icon="chevron-back" label="Back" onPress={leave} /><T as="heading">Post</T></View>
         {out ? (
           <View style={[s.empty, { flex: 1, justifyContent: 'center', width: '100%', maxWidth: 440, alignSelf: 'center' }]}>
-            <T as="title" style={{ textAlign: 'center' }}>Join in on Choomi</T>
+            <T as="title" style={{ textAlign: 'center' }}>Join in on Palday</T>
             <T color={Ink.soft} style={{ textAlign: 'center', marginBottom: 8 }}>You can react, comment and share your own. It takes a minute, and we bring you back here.</T>
             <Button label="Create an account" onPress={() => router.push({ pathname: '/register', params: { redirectTo: `/post/${id}` } })} style={{ alignSelf: 'stretch' }} />
             <Button label="I have an account" kind="quiet" onPress={() => router.push({ pathname: '/login', params: { redirectTo: `/post/${id}` } })} style={{ alignSelf: 'stretch' }} />

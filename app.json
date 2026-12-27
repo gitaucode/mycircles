@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Choomi",
+    "name": "Palday",
     "slug": "my-circles",
     "version": "1.1.0",
     "orientation": "portrait",
@@ -51,16 +51,16 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Choomi uses the microphone when you record a voice note.",
+          "microphonePermission": "Palday uses the microphone when you record a voice note.",
           "enableBackgroundPlayback": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Choomi uses your photos when you send one or set a picture.",
-          "cameraPermission": "Choomi uses the camera for photos you share with your circles.",
-          "microphonePermission": "Choomi uses the microphone when you record a voice note."
+          "photosPermission": "Palday uses your photos when you send one or set a picture.",
+          "cameraPermission": "Palday uses the camera for photos you share with your circles.",
+          "microphonePermission": "Palday uses the microphone when you record a voice note."
         }
       ],
       [

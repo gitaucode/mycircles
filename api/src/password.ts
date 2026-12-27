@@ -44,12 +44,12 @@ async function sendCode(address: string, env: Env): Promise<void> {
   if (!saved.meta.changes) return;
   const text = `Your code is ${code}
 
-Type it in Choomi to choose a new password. It works for 15 minutes.
+Type it in Palday to choose a new password. It works for 15 minutes.
 
-If you did not ask for this, you can ignore this email. Your password has not changed. Never give this code to anyone, even if they say they are from Choomi.`;
+If you did not ask for this, you can ignore this email. Your password has not changed. Never give this code to anyone, even if they say they are from Palday.`;
   await env.EMAIL!.send({
-    to: address, from: { email: env.MAIL_FROM!, name: 'Choomi' }, subject: 'Your Choomi code', text,
-    html: `<div style="font:16px/1.5 system-ui,sans-serif;color:#15131a;max-width:460px;margin:0 auto;padding:24px"><p style="margin:0 0 6px">Your code is</p><p style="font-size:38px;font-weight:700;letter-spacing:6px;margin:0 0 20px">${code}</p><p>Type it in Choomi to choose a new password. It works for 15 minutes.</p><p style="color:#6b6675">If you did not ask for this, you can ignore this email. Your password has not changed. Never give this code to anyone, even if they say they are from Choomi.</p></div>`,
+    to: address, from: { email: env.MAIL_FROM!, name: 'Palday' }, subject: 'Your Palday code', text,
+    html: `<div style="font:16px/1.5 system-ui,sans-serif;color:#15131a;max-width:460px;margin:0 auto;padding:24px"><p style="margin:0 0 6px">Your code is</p><p style="font-size:38px;font-weight:700;letter-spacing:6px;margin:0 0 20px">${code}</p><p>Type it in Palday to choose a new password. It works for 15 minutes.</p><p style="color:#6b6675">If you did not ask for this, you can ignore this email. Your password has not changed. Never give this code to anyone, even if they say they are from Palday.</p></div>`,
   });
 }
 

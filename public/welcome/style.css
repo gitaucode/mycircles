@@ -21,7 +21,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 /* top bar */
 .nav{position:absolute;z-index:9;inset:0 0 auto;display:flex;align-items:center;gap:clamp(14px,2.4vw,34px);padding:20px var(--pad)}
 .brand{white-space:nowrap;display:flex;align-items:center;gap:11px;margin-right:auto;font-weight:700;font-size:20px;letter-spacing:-.03em;text-decoration:none;min-height:44px}
-.wm{font-size:29px;line-height:1;letter-spacing:-.05em}.wm svg{height:.74em;width:auto;vertical-align:-.045em;margin:0 .035em}.wm .l{fill:#fff}footer .wm .l{fill:#ff86b0}
+.wm{font-size:29px;line-height:1;letter-spacing:-.05em}.wm svg{height:.74em;width:auto;vertical-align:-.06em;margin:0 .2em 0 0}.wm .l{fill:#fff}footer .wm .l{fill:#ff86b0}
 .nav a:not(.brand):not(.btn){font-weight:500;font-size:17px;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
 .nav a:not(.brand):not(.btn):hover{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}
 .nav .btn{min-height:46px;padding:0 21px;font-size:16px}

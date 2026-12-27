@@ -1,6 +1,6 @@
 import { Linking, Platform, Share } from 'react-native';
 
-export const inviteText = (circle: string, link: string) => `Join ${circle} on Choomi, our private group: ${link}`;
+export const inviteText = (circle: string, link: string) => `Join ${circle} on Palday, our private group: ${link}`;
 
 export function sendOnWhatsApp(circle: string, link: string) {
   return Linking.openURL(`https://wa.me/?text=${encodeURIComponent(inviteText(circle, link))}`);

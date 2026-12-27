@@ -62,7 +62,7 @@ export async function lookAt(mediaId: string, env: Env): Promise<Verdict> {
 }
 
 export const REFUSED: Record<Reason, string> = {
-  child: 'This photo can’t be used on Choomi.',
+  child: 'This photo can’t be used on Palday.',
   sexual: 'This photo looks like it shows nudity, and that isn’t allowed where everyone can see it.',
   gore: 'This photo looks too graphic for where everyone can see it.',
   unchecked: 'We could not check this photo. Try again in a minute.',

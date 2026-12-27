@@ -51,7 +51,7 @@ export default function SettingsScreen() {
         </View>
         <View style={[s.group, { paddingHorizontal: 18, paddingVertical: 12, gap: 14 }]}>
           <Toggle label="Let people find me" note={`Off means only someone who types ${user?.username} exactly will find you.`} on={user?.findable !== false} onChange={(findable) => { updateUser({ findable }).catch(() => toast.show('Not saved. Try again.', 'error')); }} />
-          <Toggle label="Links to my posts work outside Choomi" note="Only posts you made for everyone. Off means people need an account to open them." on={user?.outside !== false} onChange={(outside) => { updateUser({ outside }).catch(() => toast.show('Not saved. Try again.', 'error')); }} />
+          <Toggle label="Links to my posts work outside Palday" note="Only posts you made for everyone. Off means people need an account to open them." on={user?.outside !== false} onChange={(outside) => { updateUser({ outside }).catch(() => toast.show('Not saved. Try again.', 'error')); }} />
         </View>
         <View style={[s.group, { paddingHorizontal: 18, paddingVertical: 15, gap: 12 }]}>
           <T as="label" accessibilityRole="header">Look</T>

@@ -56,7 +56,7 @@ export default function ShareSheet({ post, onClose, onReposted }: { post: Public
     const link = `${SITE}/p/${post.id}`, nav: any = Platform.OS === 'web' ? navigator : null;
     try {
       if (nav && !nav.share) { await nav.clipboard.writeText(link); toast.show('Link copied', 'success'); }
-      else await Share.share({ message: `${post.mine ? 'My post' : `${post.from.name}’s post`} on Choomi: ${link}` });
+      else await Share.share({ message: `${post.mine ? 'My post' : `${post.from.name}’s post`} on Palday: ${link}` });
       onClose();
     } catch { /* closed the phone's own menu */ }
   }
@@ -91,7 +91,7 @@ export default function ShareSheet({ post, onClose, onReposted }: { post: Public
             </>
           ) : (
             <>
-              {ghost ? <T as="small" color={Ink.muted}>A ghost post is meant to go, so it can’t be reposted or taken outside Choomi.</T> : (
+              {ghost ? <T as="small" color={Ink.muted}>A ghost post is meant to go, so it can’t be reposted or taken outside Palday.</T> : (
                 <View style={{ flexDirection: 'row', gap: 9 }}>
                   {post.reposted ? way('repeat', 'Undo repost', undo, true) : way('repeat', 'Repost', () => repost())}
                   {way('create-outline', 'Add your words', () => { setQuoting(true); setWords(''); })}

@@ -42,13 +42,13 @@ export default function Opening({ stuck, onRetry }: { stuck?: boolean; onRetry: 
   return (
     <View style={{ flex: 1, backgroundColor: Ink.white, alignItems: 'center', justifyContent: 'center', padding: 32 }}>
       <StatusBar style={isLight ? 'dark' : 'light'} />
-      <View accessible accessibilityRole="progressbar" accessibilityLabel={waiting ? 'Choomi is loading' : 'Choomi'} accessibilityState={{ busy: waiting }}>
+      <View accessible accessibilityRole="progressbar" accessibilityLabel={waiting ? 'Palday is loading' : 'Palday'} accessibilityState={{ busy: waiting }}>
         <Friends moving={waiting && !still} />
         {waiting && still && <ActivityIndicator color={Ink.text} style={{ position: 'absolute', top: HIGH + 28, alignSelf: 'center' }} />}
       </View>
       {stuck && (
         <View style={{ position: 'absolute', bottom: 56, left: 24, right: 24, alignItems: 'center', gap: 14 }}>
-          <T color={Ink.soft} style={{ textAlign: 'center' }}>We can’t reach Choomi. Check your internet.</T>
+          <T color={Ink.soft} style={{ textAlign: 'center' }}>We can’t reach Palday. Check your internet.</T>
           <Button label="Try again" busy={busy} onPress={again} style={{ alignSelf: 'stretch', maxWidth: 420 }} />
         </View>
       )}

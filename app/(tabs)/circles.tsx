@@ -35,7 +35,7 @@ export default function CirclesScreen() {
   const cards = useRef<FlatList<string>>(null), rail = useRef<ScrollView>(null);
   const width = page - SIDE * 2 - 28, step = width + GAP;
   const many = circles.length > 1;
-  const height = Math.max(330, room - (many ? SMALL + 30 : 6) - (56 + 7 + Math.max(insets.bottom, 8)) - 14);
+  const height = Math.max(250, room - (many ? SMALL + 30 : 6) - (56 + 7 + Math.max(insets.bottom, 8)) - 14);
 
   useEffect(() => {
     if (!circles.length) { setOrder([]); looking.current = undefined; return; }

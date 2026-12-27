@@ -56,9 +56,11 @@ function TabBar({ state, navigation }: any) {
       </Pressable>
     );
   };
+  // The small player stands beside the bar, not inside it: a phone ignores taps on what sticks out of its box.
   return (
+    <>
+      <MiniPlayer style={[s.mini, { bottom: 56 + 7 + Math.max(insets.bottom, 8) + 9 }]} />
     <View style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-      <MiniPlayer style={s.mini} />
       <View style={s.bar} accessibilityRole="tablist">
         {TABS.slice(0, 2).map(tab)}
         <Pressable accessibilityRole="button" accessibilityLabel="Add something" onPress={add} style={({ pressed }) => [s.add, pressed && { opacity: 0.8 }]}>
@@ -68,6 +70,7 @@ function TabBar({ state, navigation }: any) {
       </View>
       <ActionMenu title="What's up?" actions={adding ? actions : null} onClose={() => setAdding(false)} />
     </View>
+    </>
   );
 }
 
@@ -86,7 +89,8 @@ export default function TabsLayout() {
 
 const s = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingTop: 7, backgroundColor: Ink.bar, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Ink.pressed },
-  mini: { position: 'absolute', bottom: '100%', marginBottom: 9, left: 10, right: 10, maxWidth: 460, marginHorizontal: 'auto', elevation: 6, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
+  // Its place is counted in points, not '100%': phones leave the gesture bar out of that sum and it landed on the plus button.
+  mini: { position: 'absolute', left: 10, right: 10, maxWidth: 460, marginHorizontal: 'auto', elevation: 6, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
   bar: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 480, height: 56, paddingHorizontal: 8 },
   tab: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center', gap: 3 },
   add: { width: 50, height: 50, borderRadius: 25, backgroundColor: Ink.accent, alignItems: 'center', justifyContent: 'center', marginHorizontal: 4 },

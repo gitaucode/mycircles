@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle } from 'react-native-svg';
@@ -110,7 +110,7 @@ export function SongChip({ song, onRemove }: { song: LinkInfo; onRemove?: () => 
 }
 
 // What is on, kept within reach while you scroll.
-export function MiniPlayer({ style }: { style?: object }) {
+export function MiniPlayer({ style }: { style?: StyleProp<ViewStyle> }) {
   const { song, playing } = useMusic();
   const { at, long } = useMusicTime();
   if (!song) return null;

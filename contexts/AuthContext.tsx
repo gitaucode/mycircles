@@ -5,7 +5,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 
 import { API_URL } from '../constants/server';
 import { ApiError, AuthUser, changePassword as sendNewPassword, getMe, loginUser, registerUser, resetPassword as sendReset, syncPushToken, updateMe, uploadMedia } from '../data/api';
-import { getAuthToken, removeAuthToken, setAuthToken } from '../data/authStorage';
+import { getAuthToken, removeAuthToken, savedUser, saveUser, setAuthToken } from '../data/authStorage';
 
 import { turnOnPush } from '../lib/push';
 
@@ -13,6 +13,7 @@ type AuthContextValue = {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  offline: boolean; // logged in, but the server could not be reached to say who you are
   login: (input: { email: string; password: string }) => Promise<void>;
   register: (input: {
     name: string;
@@ -31,8 +32,10 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [user, setUser] = useState<AuthUser | null>(() => savedUser<AuthUser>());
+  const [isLoading, setIsLoading] = useState(!user);
+  const [offline, setOffline] = useState(false);
+  useEffect(() => { if (user) saveUser(user); }, [user]);
 
   const refreshUser = useCallback(async () => {
     const token = await getAuthToken();
@@ -44,11 +47,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const serverUser = await getMe();
       setUser(serverUser);
+      setOffline(false);
       void turnOnPush(false);
     } catch (e) {
       // Only a rejected login signs you out. Bad network should not.
-      if (e instanceof ApiError && (e.status === 401 || e.status === 404)) await removeAuthToken();
-      setUser(null);
+      if (e instanceof ApiError && (e.status === 401 || e.status === 404)) { await removeAuthToken(); setOffline(false); setUser(null); }
+      else setOffline(true);
     }
   }, []);
 
@@ -94,6 +98,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await syncPushToken(null).catch(() => {}); // stop alerts on this phone
     await removeAuthToken();
     forgetCircles(); forgetDirects();
+    setOffline(false);
     setUser(null);
   }, []);
 
@@ -122,12 +127,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     user,
     isLoading,
     isAuthenticated: Boolean(user),
+    offline,
     login,
     register, resetPassword, changePassword,
     logout,
     refreshUser,
     updateUser,
-  }), [isLoading, login, logout, refreshUser, register, resetPassword, changePassword, updateUser, user]);
+  }), [offline, isLoading, login, logout, refreshUser, register, resetPassword, changePassword, updateUser, user]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

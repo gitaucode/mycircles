@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Button, T, night } from '../components/ui';
+import Opening from '../components/Opening';
 import Wordmark from '../components/Wordmark';
 import { resetRing } from '../components/Ring';
 import { Night as Ink } from '../constants/theme';
@@ -16,7 +17,6 @@ const PAGES = [
 ];
 
 function WelcomeScreen() {
-  const { isAuthenticated, isLoading } = useAuth();
   const window = useWindowDimensions();
   const width = Math.min(window.width, 560);
   const [at, setAt] = useState(0);
@@ -26,11 +26,7 @@ function WelcomeScreen() {
   const pages = useRef<any>(null);
   const touched = useRef(false);
 
-  // Only while this screen is showing. Behind the sign-up form it must not pull new people away.
-  useFocusEffect(useCallback(() => {
-    if (!isLoading && isAuthenticated) router.replace('/(tabs)/home');
-    else resetRing();
-  }, [isAuthenticated, isLoading]));
+  useFocusEffect(useCallback(() => { resetRing(); }, []));
 
   // Turns the page by itself until someone touches it.
   useFocusEffect(useCallback(() => {
@@ -89,8 +85,8 @@ function WelcomeScreen() {
           ))}
         </View>
         <View style={{ paddingHorizontal: 20, paddingBottom: 6, gap: 8 }}>
-          <Button label="Create an account" onPress={() => router.push('/register')} disabled={isLoading} />
-          <Button label="Log in" kind="glass" onPress={() => router.push('/login')} disabled={isLoading} />
+          <Button label="Create an account" onPress={() => router.push('/register')} />
+          <Button label="Log in" kind="glass" onPress={() => router.push('/login')} />
           <Pressable accessibilityRole="link" onPress={() => router.push('/modal/join-circle')} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
             <T as="label" color={Ink.soft}>I have an invite link</T>
           </Pressable>
@@ -105,4 +101,12 @@ const s = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.4)' },
 });
 
-export default night(WelcomeScreen);
+const Welcome = night(WelcomeScreen);
+
+// The welcome pages are for people who are not logged in. Everyone else sees only the logo on the way to their feed.
+export default function Index() {
+  const { isAuthenticated, isLoading, offline, refreshUser } = useAuth();
+  // Only while this screen is showing. Behind the sign-up form it must not pull new people away.
+  useFocusEffect(useCallback(() => { if (isAuthenticated) router.replace('/(tabs)/home'); }, [isAuthenticated]));
+  return isLoading || isAuthenticated || offline ? <Opening stuck={offline && !isAuthenticated && !isLoading} onRetry={refreshUser} /> : <Welcome />;
+}

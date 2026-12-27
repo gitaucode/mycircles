@@ -68,11 +68,11 @@ function TabBar({ state, navigation }: any) {
 }
 
 export default function TabsLayout() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, offline } = useAuth();
   useDirectsInBackground(isAuthenticated);
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) router.replace('/login');
-  }, [isAuthenticated, isLoading]);
+    if (!isLoading && !isAuthenticated) router.replace(offline ? '/' : '/login');
+  }, [isAuthenticated, isLoading, offline]);
   return (
     <Tabs initialRouteName="home" tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: Ink.white } }}>
       {TABS.map((t) => <Tabs.Screen key={t.name} name={t.name} options={{ title: t.label }} />)}

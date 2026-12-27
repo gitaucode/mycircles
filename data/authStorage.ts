@@ -27,6 +27,7 @@ export async function setAuthToken(token: string) {
 }
 
 export async function removeAuthToken() {
+  saveUser(null);
   if (Platform.OS === 'web') {
     if (canUseWebStorage()) {
       window.localStorage.removeItem(TOKEN_KEY);
@@ -35,4 +36,20 @@ export async function removeAuthToken() {
   }
 
   await SecureStore.deleteItemAsync(TOKEN_KEY);
+}
+
+// Who was here last, read before the first screen is drawn, so the app opens straight on the feed instead of asking the server who you are first.
+const USER_KEY = 'my_circles_user';
+export function savedUser<T>(): T | null {
+  try {
+    const web = Platform.OS === 'web', read = (key: string) => (web ? window.localStorage.getItem(key) : SecureStore.getItem(key));
+    const value = read(TOKEN_KEY) && read(USER_KEY);
+    return value ? JSON.parse(value) : null;
+  } catch { return null; }
+}
+export function saveUser(user: unknown) {
+  try {
+    const value = user ? JSON.stringify(user) : '';
+    if (Platform.OS === 'web') window.localStorage.setItem(USER_KEY, value); else SecureStore.setItem(USER_KEY, value);
+  } catch { /* only costs a moment next time */ }
 }

@@ -158,3 +158,19 @@ footer{padding:40px var(--pad) 50px;color:var(--muted);font-size:16px;display:fl
 }
 @media (min-width:861px) and (max-width:1080px){.posts{columns:1}.post.more{display:none}}
 @media (max-width:350px){.nav .btn{padding:0 14px;font-size:15px}.nav{gap:8px}}
+
+/* a song for someone: a record as wide as the page */
+.tune{color:var(--ink);background:#8ce3b2;padding:clamp(70px,12vh,140px) 0 0;text-align:center;overflow:clip}
+.tune h2{font-size:clamp(46px,8.600vw,132px);max-width:8.600em;margin:0 auto;padding:0 20px}.tune .sub{margin:1.3em auto 0;padding:0 24px;max-width:44ch}
+.deckk{position:relative;width:min(1180px,92vw);margin:clamp(30px,6vh,64px) auto 0;height:min(790px,63vw)}
+.disc{position:absolute;inset:0;overflow:hidden}
+.spin{position:absolute;left:50%;top:0;width:min(1000px,80vw);aspect-ratio:1;translate:-50% 0;border-radius:50%;background:radial-gradient(circle,transparent 0 17%,rgba(255,255,255,.07) 17.200% 17.600%,transparent 17.800%),repeating-radial-gradient(circle,#17151c 0 3px,#24212b 4px 5px);display:grid;place-items:center;animation:rec 5s linear infinite;animation-play-state:paused}
+.tune.on .spin{animation-play-state:running}@keyframes rec{to{rotate:360deg}}
+.spin span{width:34%;aspect-ratio:1;border-radius:50%;background:#fff;display:grid;place-items:center}.spin svg{width:66%}
+.disc::after{content:"";position:absolute;left:50%;top:0;width:min(1000px,80vw);aspect-ratio:1;translate:-50% 0;scale:.994;border-radius:50%;pointer-events:none;background:conic-gradient(from 20deg,transparent 0 8%,rgba(255,255,255,.17) 13%,transparent 19% 58%,rgba(255,255,255,.13) 63%,transparent 69%);-webkit-mask:radial-gradient(circle,transparent 17.500%,#000 17.700%);mask:radial-gradient(circle,transparent 17.500%,#000 17.700%)}
+.tune .btn{position:absolute;z-index:3;left:50%;bottom:clamp(20px,3vw,36px);translate:-50% 0;gap:12px;min-width:186px;box-shadow:0 14px 34px -8px rgba(6,40,24,.5)}.tune .st1,.tune.on .go1{display:none}.tune.on .st1{display:block}
+.uses{list-style:none;padding:0;position:absolute;inset:0;z-index:2;pointer-events:none}.uses li{position:absolute;display:flex;align-items:center;gap:11px;background:#fff;border-radius:32px;padding:8px 22px 8px 8px;font-size:18px;white-space:nowrap;box-shadow:0 14px 34px -12px rgba(6,40,24,.45)}.uses img{width:44px;height:44px;border-radius:50%}
+.uses li:nth-child(1){left:0;top:17%;rotate:-4deg}.uses li:nth-child(2){right:0;top:9%;rotate:3deg}.uses li:nth-child(3){left:3%;top:52%;rotate:3deg}.uses li:nth-child(4){right:2%;top:47%;rotate:-3deg}
+.again3 i{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:#8ce3b2;color:var(--ink)}.again3 svg{width:28px;height:28px}
+@media(max-width:860px){.deckk{width:100%;height:auto;display:flex;flex-direction:column;margin-top:34px}.uses{position:static;order:-1;display:grid;justify-content:center;justify-items:center;gap:10px;margin-bottom:34px}.uses li{position:static;box-shadow:none}.uses li:nth-child(odd){margin-right:26px}.uses li:nth-child(even){margin-left:26px}.disc{position:relative;inset:auto;height:104vw}.spin,.disc::after{width:118vw}.tune .btn{bottom:20px}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}

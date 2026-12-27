@@ -46,42 +46,31 @@
   }
 })();
 
-// The record plays a small tune made here, note by note, so it is nobody's song.
+// The record plays a tune made for this page (scripts/make-tune.py), so it is nobody's song. Nothing downloads until someone presses play.
 (() => {
   const box = document.getElementById('tune'), button = document.getElementById('play'), Audio = window.AudioContext || window.webkitAudioContext;
   if (!box || !button) return;
   if (!Audio) { button.hidden = true; return; }
-  const words = button.querySelector('span');
-  // Steps of the scale, one per eighth, then the bass under every bar.
-  const tune = [4, null, 7, 9, 7, null, 4, 2, 0, null, 4, 7, 4, null, 2, null, -3, null, 0, 4, 2, null, 0, 2, 4, null, 7, 11, 9, null, 7, null], bass = [0, -3, -7, -5], beat = 0.21;
-  let sound, out, timer, step = 0, next = 0;
-  const hz = (n) => 392 * 2 ** (n / 12);
-  function note(pitch, at, long, loud, shape) {
-    const o = sound.createOscillator(), g = sound.createGain();
-    o.type = shape; o.frequency.value = pitch;
-    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(loud, at + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, at + long);
-    o.connect(g); g.connect(out); o.start(at); o.stop(at + long + 0.03);
-  }
-  function ahead() {
-    while (next < sound.currentTime + 0.25) {
-      const n = tune[step % tune.length], b = bass[Math.floor(step / 8) % 4];
-      if (n !== null) { note(hz(n), next, 0.7, 0.16, 'triangle'); note(hz(n) * 2, next, 0.35, 0.035, 'sine'); }
-      if (step % 4 === 0) note(hz(b) / 4, next, 0.75, 0.24, 'sine');
-      if (step % 4 === 2) for (const up of [0, 4, 7]) note(hz(b + up) / 2, next, 0.3, 0.035, 'triangle');
-      step += 1; next += beat;
-    }
-  }
+  const words = button.querySelector('span'), LONG = 8 * 4 * 60 / 78, EDGE = 0.5; // the file has half a second spare at each end
+  let sound, out, song, on = false, from = null;
+  const say = (text, playing) => { box.classList.toggle('on', playing); button.setAttribute('aria-pressed', String(playing)); words.textContent = text; };
+  const load = () => (song = song || fetch('/welcome/tune.mp3').then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); }).then((d) => new Promise((yes, no) => sound.decodeAudioData(d, yes, no))).catch((e) => { song = null; throw e; }));
   function stop() {
-    clearInterval(timer); timer = 0; box.classList.remove('on'); button.setAttribute('aria-pressed', 'false'); words.textContent = 'Press play';
-    if (sound) { out.gain.cancelScheduledValues(sound.currentTime); out.gain.setTargetAtTime(0, sound.currentTime, 0.05); }
+    on = false; say('Press play', false);
+    if (from) { out.gain.setTargetAtTime(0, sound.currentTime, 0.09); from.stop(sound.currentTime + 0.6); from = null; }
   }
   async function start() {
-    sound = sound || new Audio(); await sound.resume();
-    out = sound.createGain(); out.gain.value = 0.9; out.connect(sound.destination);
-    step = 0; next = sound.currentTime + 0.05; ahead(); timer = setInterval(ahead, 80);
-    box.classList.add('on'); button.setAttribute('aria-pressed', 'true'); words.textContent = 'Pause';
+    on = true; say('One moment', false);
+    try {
+      sound = sound || new Audio(); sound.resume();
+      const buffer = await load();
+      if (!on || from) return;
+      out = sound.createGain(); out.gain.value = 0; out.gain.setTargetAtTime(0.7, sound.currentTime, 0.05); out.connect(sound.destination);
+      from = sound.createBufferSource(); from.buffer = buffer; from.loop = true; from.loopStart = EDGE; from.loopEnd = EDGE + LONG; from.connect(out); from.start(0, EDGE);
+      say('Pause', true);
+    } catch { on = false; say('Try again', false); }
   }
-  button.addEventListener('click', () => (timer ? stop() : start()));
-  document.addEventListener('visibilitychange', () => { if (document.hidden && timer) stop(); });
-  if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => { if (!e.isIntersecting && timer) stop(); }).observe(box);
+  button.addEventListener('click', () => (on ? stop() : start()));
+  document.addEventListener('visibilitychange', () => { if (document.hidden && on) stop(); });
+  if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => { if (!e.isIntersecting && on) stop(); }).observe(box);
 })();

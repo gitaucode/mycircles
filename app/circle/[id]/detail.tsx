@@ -34,6 +34,7 @@ export default function CircleScreen() {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const toast = useToast();
+  const [moreOpen, setMoreOpen] = useState(false);
   const [tab, setTab] = useState(startTab === 'People' || startTab === 'Moments' ? startTab : 'Plans');
   const [details, setDetails] = useState<CircleDetails | null>(null);
   const [failed, setFailed] = useState(false);
@@ -127,6 +128,7 @@ export default function CircleScreen() {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <IconButton icon="camera-outline" label="Change cover photo" size={21} back="rgba(10,8,14,0.45)" onPress={() => router.push({ pathname: '/modal/cover', params: { id } })} />
               <IconButton icon="musical-notes-outline" label="Playlist" size={20} back="rgba(10,8,14,0.45)" onPress={() => router.push(`/music/${id}`)} />
+              {circle && <IconButton icon="ellipsis-horizontal" label="More" size={21} back="rgba(10,8,14,0.45)" onPress={() => setMoreOpen(true)} />}
             </View>
           </View>
           <View style={s.heroWords}>
@@ -204,6 +206,11 @@ export default function CircleScreen() {
         </View>
       </ScrollView>
       </Pull>
+      <ActionMenu title={circle?.name ?? ''} onClose={() => setMoreOpen(false)} actions={moreOpen ? [
+        { label: 'Invite people', icon: 'person-add-outline', onPress: () => setTab('People') },
+        { label: 'Your name and photo here', icon: 'person-circle-outline', onPress: () => router.push({ pathname: '/modal/circle-profile', params: { id } }) },
+        { label: owner ? 'Delete circle' : 'Leave circle', icon: owner ? 'trash-outline' : 'exit-outline', danger: true, onPress: () => setLeaving(true) },
+      ] : null} />
       <ActionMenu title={about?.name ?? ''} actions={menu} onClose={() => setAbout(null)} />
       {safety}
       <Confirm open={Boolean(promoting)} title={`Make ${promoting?.name.split(' ')[0]} a moderator?`} action="Yes, make them" safe onYes={() => promote(promoting!, true)} onNo={() => setPromoting(null)}

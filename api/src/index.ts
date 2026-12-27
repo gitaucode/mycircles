@@ -1,7 +1,7 @@
 // ─── Environment ─────────────────────────────────────────────────────────────
 
 import { outsidePage } from './outside';
-import { copy, makeCopies, SIZES, SMALL_TYPE, smaller, wipe } from './files';
+import { copy, makeCopies, SIZES, smaller, typeOf, wipe } from './files';
 import { clearGhosts, publicRoutes, canShare } from './public';
 import { cardFor, clock, isSign, sharedToday, starRoutes } from './stars';
 import { canEmail, changePassword, forgotPassword, resetPassword } from './password';
@@ -1303,7 +1303,7 @@ async function getMedia(id: string, userId: string | null, url: URL, env: Env): 
   const asked = url.searchParams.get('size') ?? '', size = Object.hasOwn(SIZES, asked) ? asked : null;
   if (signed && size) {
     const made = await copy(id, size, env);
-    if (made) return send(made.body, SMALL_TYPE);
+    if (made) return send(made.body, typeOf(size));
   }
   const media = await env.DB.prepare('SELECT r2_key, content_type, circle_id, owner_user_id FROM media WHERE id = ?')
     .bind(id).first<{ r2_key: string; content_type: string; circle_id: string | null; owner_user_id: string }>();
@@ -1316,7 +1316,7 @@ async function getMedia(id: string, userId: string | null, url: URL, env: Env): 
 
   if (size && media.content_type.startsWith('image/')) {
     const made = await smaller(id, media.r2_key, size, env);
-    if (made) return send(made, SMALL_TYPE);
+    if (made) return send(made, typeOf(size));
   }
   const file = await env.MEDIA.get(media.r2_key);
   return file ? send(file.body, media.content_type) : notFound();

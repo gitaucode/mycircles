@@ -29,27 +29,26 @@ function page(title: string, about: string, body: string, status: number, head =
 }
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-async function inside(post: Row, origin: string, api: string, env: Env): Promise<{ html: string; words: string; picture?: string }> {
+async function inside(post: Row, origin: string, env: Env): Promise<{ html: string; words: string; preview?: string }> {
   const raw = linkIn(post.text), link = raw ? (await savedLinks([raw], env)).get(raw) : undefined;
   const words = (raw ? post.text!.replace(raw, '').replace(/\s{2,}/g, ' ').trim() : post.text) ?? '';
-  const sized = async (id: string, size: string) => `${await mediaUrl(id, api, env)}&size=${size}`;
+  const sized = async (id: string, size: string) => `${await mediaUrl(id, origin, env)}&size=${size}`;
   const picture = post.media_id && !post.sensitive ? await sized(post.media_id, 'm') : undefined;
   const face = post.photo_id ? `<img class="face" alt="" src="${safe(await sized(post.photo_id, 's'))}">` : `<div class="face">${safe(post.initials)}</div>`;
-  return { words: words || link?.title || (post.media_id ? 'A photo' : ''), picture, html:
+  return { words: words || link?.title || (post.media_id ? 'A photo' : ''), preview: picture && await sized(post.media_id!, 'o'), html:
     `<div class="who">${face}<div><b>${safe(post.name)}</b><span>${safe(post.username)}, ${new Date(post.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</span></div></div>
 ${words ? `<p class="say">${safe(words)}</p>` : ''}${picture ? `<img class="pic" alt="Photo from ${safe(post.name)}" src="${safe(picture)}">` : post.media_id ? '<div class="veil">Sensitive photo. Open Choomi to see it.</div>' : ''}
 ${raw ? `<a class="link" rel="noopener nofollow" href="${safe(link?.url ?? raw)}">${safe(link ? `${link.title}${link.by ? `, ${link.by}` : ''}` : raw)}</a>` : ''}` };
 }
 
 export async function outsidePage(id: string, origin: string, env: Env): Promise<Response> {
-  const api = `${origin}`;
   let post = /^[\w-]{1,60}$/.test(id) ? await find(id, env) : null;
   if (post?.repost_of && !post.text) post = await find(post.repost_of, env); // a bare repost is just its original
   if (!post) {
     return page('Choomi', 'Share your life. Keep your people close.', `<div class="end"><h1>This post isn’t here</h1><p class="say2">It was deleted, or it can only be seen inside Choomi.</p></div><a class="go" href="/">Open Choomi</a>`, 404);
   }
-  const top = await inside(post, origin, `${api}`, env), quoted = post.repost_of ? await find(post.repost_of, env) : null, low = quoted && await inside(quoted, origin, api, env);
-  const picture = top.picture ?? low?.picture ?? `${origin}/welcome/img/share.jpg`;
+  const top = await inside(post, origin, env), quoted = post.repost_of ? await find(post.repost_of, env) : null, low = quoted && await inside(quoted, origin, env);
+  const picture = top.preview ?? low?.preview ?? `${origin}/welcome/img/share.jpg`;
   const counts = [post.likes ? many(post.likes, 'reaction') : '', post.comments ? many(post.comments, 'comment') : ''].filter(Boolean).join(', ');
   return page(`${post.name} on Choomi`, top.words.slice(0, 200) || 'See this post on Choomi',
     `<article>${top.html}${post.repost_of ? `<div class="in">${low ? low.html : '<div class="who"><span>This post isn’t here any more</span></div>'}</div>` : ''}${counts ? `<div class="count">${counts}</div>` : ''}</article>
